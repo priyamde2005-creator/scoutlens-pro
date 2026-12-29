@@ -1,0 +1,1 @@
+Embeddings use the quantized ONNX model and tokenizer from Xenova/all-MiniLM-L6-v2 (https://huggingface.co/Xenova/all-MiniLM-L6-v2), based on sentence-transformers/all-MiniLM-L6-v2. Apache License 2.0, see LICENSE. Model and tokenizer are bundled unchanged. The local embedding and scoring code is part of ScoutLens Pro.

@@ -1,0 +1,129 @@
+import { createClient } from "@supabase/supabase-js";
+const url = import.meta.env.VITE_API_URL || "";
+let cloud;
+export async function api(path, method = "GET", data) {
+  const token = cloud
+    ? (await cloud.auth.getSession()).data.session?.access_token
+    : sessionStorage.getItem("session");
+  const form = data instanceof FormData;
+  const response = await fetch(url + "/api/" + path, {
+    method,
+    headers: {
+      ...(token ? { Authorization: "Bearer " + token } : {}),
+      ...(!form && data ? { "Content-Type": "application/json" } : {}),
+    },
+    body: form ? data : JSON.stringify(data),
+  });
+  if (response.status === 401 && path !== "auth/login")
+    window.dispatchEvent(new Event("expired"));
+  const r = await response.json().catch(() => null);
+  if (!response.ok)
+    throw Error(
+      Array.isArray(r?.detail)
+        ? r.detail[0].msg
+        : r?.detail || "Request failed. Check your server connection.",
+    );
+  return r;
+}
+export async function init() {
+  const config = await api("config");
+  if (config.supabase) cloud = createClient(config.supabase, config.key);
+  return [
+    config,
+    cloud
+      ? !!(await cloud.auth.getSession()).data.session
+      : !!sessionStorage.getItem("session"),
+  ];
+}
+export async function login(email, password, signup) {
+  if (cloud) {
+    const { data, error } = await cloud.auth[
+      signup ? "signUp" : "signInWithPassword"
+    ]({ email, password });
+    if (error) throw error;
+    if (!data.session)
+      throw Error("Check your email to confirm your account, then sign in.");
+  } else
+    sessionStorage.setItem(
+      "session",
+      (
+        await api("auth/" + (signup ? "signup" : "login"), "POST", {
+          email,
+          password,
+        })
+      ).token,
+    );
+}
+export async function logout() {
+  if (cloud) await cloud.auth.signOut();
+  else {
+    await api("logout", "POST");
+    sessionStorage.removeItem("session");
+  }
+}
+export function download(name, text, type = "text/plain") {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+}
+export function csv(rows) {
+  const escape = (v) =>
+    '"' +
+    String(v ?? "")
+      .replace(/^(\s*[=+@-])/, "'$1")
+      .replaceAll('"', '""') +
+    '"';
+  download(
+    "candidates.csv",
+    [
+      [
+        "Candidate",
+        "Stage",
+        "Match",
+        "Keywords",
+        "Semantic",
+        "Found",
+        "Missing",
+        "Interview",
+      ],
+      ...rows.map((c) => [
+        c.name,
+        c.stage,
+        c.score,
+        c.coverage,
+        c.semantic,
+        c.yes.join(", "),
+        c.no.join(", "),
+        c.meeting,
+      ]),
+    ]
+      .map((row) => row.map(escape).join(","))
+      .join("\r\n"),
+    "text/csv",
+  );
+}
+export function calendar(c, title) {
+  const stamp = (d) => d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+  const start = new Date(c.meeting);
+  const label = (title + " / " + c.name).replace(/[\r\n,;\\]/g, " ");
+  download(
+    "interview.ics",
+    [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//ScoutLens//Recruiting//EN",
+      "BEGIN:VEVENT",
+      "UID:" + c.id + "@scoutlens",
+      "DTSTAMP:" + stamp(new Date()),
+      "DTSTART:" + stamp(start),
+      "DTEND:" + stamp(new Date(+start + 1800000)),
+      "SUMMARY:Interview " + label,
+      "END:VEVENT",
+      "END:VCALENDAR",
+      "",
+    ].join("\r\n"),
+    "text/calendar",
+  );
+}
