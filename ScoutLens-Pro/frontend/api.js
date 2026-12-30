@@ -32,7 +32,7 @@ export async function api(path, method = "GET", data) {
     ? (await cloud.auth.getSession()).data.session?.access_token
     : sessionStorage.getItem("session");
   const form = data instanceof FormData;
-  const response = await fetch(url + "/api/" + path, {
+  const request = () => fetch(url + "/api/" + path, {
     method,
     headers: {
       ...(token ? { Authorization: "Bearer " + token } : {}),
@@ -40,6 +40,19 @@ export async function api(path, method = "GET", data) {
     },
     body: form ? data : JSON.stringify(data),
   });
+  // A cold start can interrupt the initial read. Never replay edits or uploads.
+  const canRetry = (method === "GET" && ["jobs", "config"].includes(path)) ||
+    (method === "POST" && /^jobs\/[a-f0-9]+\/review$/.test(path));
+  let response;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      response = await request();
+      if (!canRetry || attempt || ![500, 502, 503, 504].includes(response.status)) break;
+    } catch (error) {
+      if (!canRetry || attempt) throw error;
+    }
+    await new Promise(resolve => setTimeout(resolve, 950));
+  }
   if (response.status === 401 && path !== "auth/login")
     window.dispatchEvent(new Event("expired"));
   const r = await response.json().catch(() => null);
