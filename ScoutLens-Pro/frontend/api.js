@@ -27,13 +27,27 @@ export async function api(path, method = "GET", data) {
 }
 export async function init() {
   const config = await api("config");
-  if (config.supabase) cloud = createClient(config.supabase, config.key);
-  return [
-    config,
-    cloud
-      ? !!(await cloud.auth.getSession()).data.session
-      : !!sessionStorage.getItem("session"),
-  ];
+  if (config.supabase) {
+    const hash = new URLSearchParams(location.hash.slice(1));
+    cloud = createClient(config.supabase, config.key);
+    const { data } = await cloud.auth.getSession();
+    config.recovery = hash.get("type") === "recovery" && !!hash.get("access_token") &&
+      hash.get("access_token") === data.session?.access_token;
+    config.expiredLink = hash.has("error") || (hash.get("type") === "recovery" && !config.recovery);
+    if (config.expiredLink) history.replaceState(null, "", location.pathname);
+    return [config, !!data.session && !config.recovery && !config.expiredLink];
+  }
+  return [config, !!sessionStorage.getItem("session")];
+}
+export async function requestReset(email) {
+  const { error } = await cloud.auth.resetPasswordForEmail(email, {
+    redirectTo: location.origin + "/",
+  });
+  if (error) throw error;
+}
+export async function changePassword(password) {
+  const { error } = await cloud.auth.updateUser({ password });
+  if (error) throw error;
 }
 export async function login(email, password, signup) {
   if (cloud) {
