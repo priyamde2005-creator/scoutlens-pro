@@ -1,6 +1,32 @@
 import { createClient } from "@supabase/supabase-js";
 const url = import.meta.env.VITE_API_URL || "";
 let cloud;
+export async function currentRecruiter() {
+  if (!cloud) return null;
+  const { data, error } = await cloud.auth.getSession();
+  if (error) throw error;
+  return data.session?.user;
+}
+export async function authSettings(config) {
+  const res = await fetch(config.supabase + "/auth/v1/settings", {
+    headers: { apikey: config.key },
+  });
+  if (!res.ok) throw new Error("Unable to read login settings");
+  return res.json();
+}
+export async function googleLogin() {
+  const {error} = await cloud.auth.signInWithOAuth({
+    provider: "google", options: {redirectTo: location.origin + "/"}
+  });
+  if (error) throw error;
+}
+export function observeAccount(onChange) {
+  if (!cloud) return () => {};
+  const {data} = cloud.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT" || event === "SIGNED_IN") onChange(session?.user?.id);
+  });
+  return () => data.subscription.unsubscribe();
+}
 export async function api(path, method = "GET", data) {
   const token = cloud
     ? (await cloud.auth.getSession()).data.session?.access_token
@@ -17,6 +43,7 @@ export async function api(path, method = "GET", data) {
   if (response.status === 401 && path !== "auth/login")
     window.dispatchEvent(new Event("expired"));
   const r = await response.json().catch(() => null);
+  if (response.ok && r === null) throw new Error("The server returned an incomplete response. Try again.");
   if (!response.ok)
     throw Error(
       Array.isArray(r?.detail)
@@ -69,7 +96,10 @@ export async function login(email, password, signup) {
     );
 }
 export async function logout() {
-  if (cloud) await cloud.auth.signOut();
+  if (cloud) {
+    const {error} = await cloud.auth.signOut({scope:"local"});
+    if (error) throw error;
+  }
   else {
     await api("logout", "POST");
     sessionStorage.removeItem("session");
