@@ -24,7 +24,7 @@ import {
   ChevronDown,
   ArrowLeft,
 } from "lucide-react";
-import { requestReset, changePassword, api, init, login, logout, download, csv, calendar } from "./api";
+import { currentRecruiter, observeAccount, googleLogin, authSettings, requestReset, changePassword, api, init, login, logout, download, csv, calendar } from "./api";
 import { jobs as samples, job as template } from "./jobs";
 import "./style.css";
 
@@ -68,7 +68,42 @@ const brand = (
     ScoutLens
   </div>
 );
+function Welcome() {
+  return <section className="welcome">
+    {brand}
+    <div>
+      <small>Recruiter workspace</small>
+      <h2>From a stack of resumes to a <em>shortlist.</em></h2>
+      <p>Compare the skills behind each application. Keep your notes, shortlist and interview plans together for every role.</p>
+    </div>
+    <div className="sl-preview">
+      <div className="line"><b>Product designer</b><small>Sample review</small></div>
+      {[["AK","Asha Kapoor","Prototyping","Interview"],["RM","Rohan Mehta","User research","Shortlist"],["NS","Nina Sen","Design systems","Review"]].map(([id,name,skill,status])=>
+        <div className="sl-row" key={id}><b>{id}</b><div>{name}<div>{skill}</div></div><span>{status}</span></div>)}
+    </div>
+    <style>{`
+    .sl-home{display:grid;grid-template-columns:1.15fr 1fr;min-height:100svh;background:var(--paper)}
+    .welcome{background:radial-gradient(ellipse at 95% 85%,#194e49,transparent 62%),#102627;color:#faf9ee;padding:clamp(36px,5vw,88px) 8%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:clamp(26px,5vh,64px)}
+    .welcome .brand{font-size:24px;color:#fff}.welcome small{color:#99d6c8;letter-spacing:.13em}
+    .welcome h2{font:500 clamp(42px,4.6vw,82px)/1.04 Georgia,serif;letter-spacing:-.05em;margin:14px 0 18px;max-width:16ch}
+    .welcome em{color:#a4e3ce}.welcome p{color:#c5d8d5;max-width:44ch;font-size:16px;margin:0}
+    .sl-preview{border:1px solid #ffffff29;border-radius:16px;padding:20px 24px 8px;background:#ffffff09;width:min(100%,510px);box-shadow:0 22px 52px #0002}
+    .sl-preview .line{margin-bottom:16px}.sl-row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;padding:11px 0;border-top:1px solid #ffffff1e}
+    .sl-row>b{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#eedfbd;color:#2d332a;font-size:12px}
+    .sl-row:nth-child(3)>b{background:#bfd8f3}.sl-row:last-child>b{background:#bddacb}
+    .sl-row div div,.sl-row span{color:#b9d1cc;font-size:12px}.sl-row span{padding:4px 10px;background:#ffffff0d;border-radius:20px}
+    .sl-home .auth{min-height:0;padding:36px 7%}.sl-home .auth>div{width:min(100%,410px)}
+    .sl-home .auth form{margin:0 0 12px}.sl-home .auth h1{margin-bottom:14px}
+    .sl-home .auth .bare{display:flex;width:100%}
+    @media(max-width:800px){.sl-home{display:block}.welcome{padding:24px 7%;gap:14px}.welcome h2{font-size:36px;max-width:26ch;margin:6px 0}.welcome .sl-preview,.welcome small,.welcome p{display:none}.sl-home .auth{padding:28px 7%}}
+    `}</style>
+  </section>;
+}
 function Auth({ ready, config }) {
+  const [settings, settingsSet] = useState(null);
+  useEffect(() => {
+    if (config.supabase) authSettings(config).then(settingsSet).catch(()=>{});
+  }, [config]);
   const [mode, setMode] = useState(config.recovery ? "reset" : "login");
   const [email, setEmail] = useState("");
   const [err, error] = useState(config.expiredLink ? "This link is invalid or expired. Request a new link." : "");
@@ -78,8 +113,8 @@ function Auth({ ready, config }) {
   const title = { login: "Recruiter sign in", signup: "Create your account", forgot: "Forgot password?", reset: "Choose a new password" };
   const description = {
     login: "Sign in to review your candidates and interviews.",
-    signup: "Start a private hiring workspace. Use an email you own. Email verification is currently off.",
-    forgot: "Reset emails are currently available only to Supabase project team members. Other recruiters can contact the site owner for help.",
+    signup: settings?.mailer_autoconfirm === false ? "Check your inbox to confirm your email after signing up." : "Create your own workspace. Use the same email every time to find your jobs.",
+    forgot: settings?.mailer_autoconfirm === false ? "Enter your work email to request a password reset." : "Reset emails are currently limited to project team members. Other recruiters can contact the site owner.",
     reset: "Choose a password with at least 10 characters.",
   };
   function switchTo(next) {
@@ -114,12 +149,13 @@ function Auth({ ready, config }) {
     }
   }
   return (
-    <div className="auth">
+    <div className="sl-home"><Welcome/><div className="auth">
       <div>
-        {brand}
         <form key={mode} onSubmit={submit}>
           <h1>{title[mode]}</h1>
           <p>{description[mode]}</p>
+          {(signup || mode==="login") && settings?.external?.google &&
+            <button type="button" className="w-full" onClick={()=>googleLogin().catch(e=>error(e.message))}>Continue with Google <ArrowUpRight/></button>}
           {!reset && <label>Work email
             <input required type="email" name="email" autoComplete="email" value={email}
               onChange={e => setEmail(e.target.value)} />
@@ -145,7 +181,7 @@ function Auth({ ready, config }) {
           {mode === "login" ? "New to ScoutLens? Create an account" : "Back to sign in"}
         </button>}
       </div>
-    </div>
+    </div></div>
   );
 }
 function Shell() {
@@ -304,6 +340,11 @@ function Workspace({ config, exit, theme, light }) {
     [message, N] = useState(""),
     [err, E] = useState("");
   const [answer, answerWith] = useState(null);
+  const [who, identify] = useState(null);
+  const [loaded, setLoaded] = useState(false);
+  const [failure, failed] = useState(false);
+  const remember = useRef("");
+  const account = useRef(null);
   const upload = useRef(),
     locking = useRef(false);
   async function task(fn) {
@@ -322,8 +363,28 @@ function Workspace({ config, exit, theme, light }) {
     }
   }
   async function load(next = id, q = search, mask = blind, sem = semantic) {
+    failed(false);
+    try {
+    if (!account.current && config.supabase) {
+      const user = await currentRecruiter();
+      if (!user?.id) throw new Error("Please sign in again.");
+      account.current = user.id;
+      identify(user.email);
+      remember.current = "scoutlens.job." + user.id;
+    }
     const all = await api("jobs");
-    const key = all.some((x) => x.id === next) ? next : all[0]?.id;
+    if (!Array.isArray(all)) throw new Error("Could not read the job list.");
+    let preferred = next;
+    if (!preferred && remember.current) {
+      try { preferred = localStorage.getItem(remember.current); } catch {}
+    }
+    const key = all.some((x) => x.id === preferred) ? preferred : all[0]?.id;
+    J(all);
+    setLoaded(true);
+    if (key !== id) { R(null); I(key || ""); C(""); }
+    if (key && remember.current) {
+      try { localStorage.setItem(remember.current,key); } catch {}
+    }
     const r = key
       ? await api("jobs/" + key + "/review", "POST", {
           query: q,
@@ -331,15 +392,20 @@ function Workspace({ config, exit, theme, light }) {
           semantic: sem,
         })
       : null;
-    J(all);
-    I(key || "");
     R(r);
     Q(q);
     B(mask);
     S(sem);
+    } catch (e) {
+      failed(true);
+      throw e;
+    }
   }
   useEffect(() => {
     task(() => load());
+    return observeAccount(uid=>{
+      if (account.current && uid !== account.current) window.location.reload();
+    });
   }, []);
   const job = result?.job,
     people = result?.people || [],
@@ -410,7 +476,8 @@ function Workspace({ config, exit, theme, light }) {
   ];
   const toast = (
     <>
-      {busy && <div className="note">Working…</div>}
+      {busy && <div className="note" role="status">{!loaded ? "Opening saved jobs…" : !job && id ? "Jobs loaded. Preparing candidate matches…" : "Working…"}</div>}
+      {failure && !busy && <div className="note">The workspace could not refresh. Your saved records may still be available. <button onClick={()=>task(()=>load())}>Retry loading</button></div>}
       {err && <div role="alert">{err}</div>}
       {message && <p className="note">{message}</p>}
     </>
@@ -422,7 +489,8 @@ function Workspace({ config, exit, theme, light }) {
         <button className="new" onClick={() => M("New job")}>
           <Plus /> New job
         </button>
-        <small>Open jobs</small>
+        <small>Open jobs {loaded && " · " + jobs.length}</small>
+        {!loaded && busy && <p>Loading your saved jobs…</p>}
         <div className="jobs">
           {jobs.map((j) => (
             <button
@@ -442,6 +510,8 @@ function Workspace({ config, exit, theme, light }) {
           ))}
         </div>
         <div className="bottom">
+          {who && <div style={{fontSize:12,overflowWrap:"anywhere",padding:"8px 10px",color:"var(--muted)"}}>{who}</div>}
+          <button onClick={()=>task(()=>load())} disabled={busy}>Refresh jobs</button>
           <button onClick={theme}>
             {light ? <Moon /> : <Sun />}
             {light ? "Dark" : "Light"} theme
@@ -453,10 +523,11 @@ function Workspace({ config, exit, theme, light }) {
       </aside>
       <main>
         {!modal && toast}
-        {!job && !busy && (
+        {loaded && !jobs.length && !busy && !failure && (
           <div className="first">
             <small>Recruiter workspace</small>
             <h1>What role are you hiring for?</h1>
+            {who && <p>No jobs found for {who}. If you expected saved jobs, check which account you used.</p>}
             <p>
               Create a job or try the workspace with a sample description and 20
               fictional resumes.
@@ -504,9 +575,7 @@ function Workspace({ config, exit, theme, light }) {
                   aria-label="Delete job"
                   onClick={() => {
                     if (
-                      confirm(
-                        "Delete this job, all resumes, interviews and notes?",
-                      )
+                      prompt("This permanently deletes all resumes, interviews and notes for this job. Type the job title to confirm: " + job.title) === job.title
                     )
                       task(async () => {
                         await api("jobs/" + id, "DELETE");
@@ -930,6 +999,7 @@ function Workspace({ config, exit, theme, light }) {
             )}
             {modal === "Compare shortlist" && (
               <div className="table">
+                <button onClick={()=>csv(saved)}>Download comparison CSV</button>
                 <table>
                   <thead>
                     <tr>
@@ -942,6 +1012,8 @@ function Workspace({ config, exit, theme, light }) {
                     </tr>
                   </thead>
                   <tbody>
+                    {[["Stage",c=>c.stage],["Skill coverage",c=>c.coverage==null?"—":c.coverage+"%"],["Semantic match",c=>c.semantic+"%"],["To verify",c=>c.no.join(", ")||"—"],["Interview",c=>c.meeting?new Date(c.meeting).toLocaleString():"Unscheduled"]].map(([label,value])=>
+                      <tr key={label}><td><b>{label}</b></td>{saved.map(c=><td key={c.id}>{value(c)}</td>)}</tr>)}
                     {result.skills.map((s) => (
                       <tr key={s}>
                         <td>{s}</td>
@@ -975,10 +1047,22 @@ function Tags({ items }) {
 }
 function Reports({ people, result, search }) {
   const u = result.usage;
+  function report() {
+    const lines = [result.job.title, "ScoutLens recruiter report · " + new Date().toLocaleDateString(),
+      people.length+" candidates · "+people.filter(c=>c.saved).length+" shortlisted",
+      "Review criteria — " + (search || result.skills.join(", ") || result.job.title),
+      ...stages.map(s=>s+" · "+people.filter(c=>c.stage===s).length), "",
+      ...people.flatMap(c=>[c.name+" · "+c.score+"% · "+c.stage+(c.saved?" · Shortlisted":""),
+        "Found — "+(c.yes.join(", ")||"None"),"To verify — "+(c.no.join(", ")||"None"),
+        "Interview — "+(c.meeting?new Date(c.meeting).toLocaleString():"Unscheduled"),""])];
+    download("scoutlens-report.txt",lines.join("\n"));
+  }
   return (
     <div className="reports">
       <section>
         <h2>Hiring pipeline</h2>
+        <div className="buttons my-4"><button onClick={report}>Download report</button>
+        <button disabled={!people.length} onClick={()=>csv(people)}>Export CSV</button></div>
         {stages.map((s) => {
           const n = people.filter((p) => p.stage === s).length;
           return (
@@ -1050,6 +1134,7 @@ function Detail({
     job.title +
     " position. Would you be open to a short call about the role?";
   const [draft, D] = useState(initial);
+  const [guide, setGuide] = useState(null);
   const messages = ai?.messages || [
     initial,
     c.available
@@ -1175,8 +1260,7 @@ function Detail({
                 </button>
               ) : (
                 <p>
-                  Local model active. Configure Groq for a written review and
-                  custom questions.
+                  Open Interview to build a guide with the local MiniLM model.
                 </p>
               )}
             </div>
@@ -1227,8 +1311,14 @@ function Detail({
       )}
       {tab === "Interview" && (
         <>
-          <h3>{ai ? "Groq" : "Suggested"} questions</h3>
-          {(ai?.questions || c.questions).map((q, i) => (
+          <h3>{guide ? "MiniLM interview guide" : ai ? "Groq questions" : "Suggested questions"}</h3>
+          <div className="buttons">
+            <button onClick={()=>task(async()=>setGuide((await action(path+"questions","GET")).questions))}>Build interview guide</button>
+            {config.groq && !blind && <button onClick={()=>{setGuide(null);generate()}}>Generate with Groq</button>}
+            <button onClick={()=>download("interview-guide.txt",[job.title,c.name,...(guide||ai?.questions||c.questions)].join("\n\n"))}>Download questions</button>
+          </div>
+          {guide && <p>MiniLM selects relevant skills for five structured prompts. Resume text stays on the ScoutLens server.</p>}
+          {(guide || ai?.questions || c.questions).map((q, i) => (
             <p key={i}>
               {i + 1}. {q}
             </p>
