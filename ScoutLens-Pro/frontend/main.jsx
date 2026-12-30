@@ -877,7 +877,7 @@ function Workspace({ config, exit, theme, light }) {
           type="file"
           multiple
           ref={upload}
-          accept=".pdf,.docx,.txt,.csv"
+          accept=".pdf,.docx,.txt,.csv,.png,.jpg,.jpeg"
           onChange={(e) => files(e.target.files)}
         />
         {modal && (
@@ -950,20 +950,25 @@ function Workspace({ config, exit, theme, light }) {
               <>
                 <button
                   className="drop"
+                  disabled={busy}
                   onClick={() => upload.current.click()}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
                     e.preventDefault();
-                    files(e.dataTransfer.files);
+                    if (!busy) files(e.dataTransfer.files);
                   }}
                 >
                   <Upload />
-                  Choose files or drop them here
+                  {busy ? "Reading resumes…" : "Choose files or drop them here"}
                 </button>
                 <p>
-                  PDF, DOCX, TXT or CSV · 5 MB each · 100 per job. Use
-                  text-based PDFs up to 25 pages. CSV needs name and skills or
-                  resume.
+                  PDF, JPG, PNG, DOCX, TXT or CSV · 5 MB each · 100 per job.
+                  PDFs can have up to 25 pages, including 5 scanned pages.
+                  CSV needs name and skills or resume.
+                </p>
+                <p>
+                  English scans are read automatically with OCR. Use clear, upright
+                  images and check the extracted text before reviewing matches.
                 </p>
                 <p>
                   Extracted text is saved on your server. Only upload resumes
