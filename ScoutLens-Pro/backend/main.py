@@ -10,6 +10,7 @@ from pydantic import BaseModel, EmailStr, Field
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 import httpx
+from .engine import embed
 from .engine import ROOT, DEMO, demo, detect, clean, vector, assess, read_file, np, re
 
 load_dotenv(ROOT.parent / ".env")
@@ -32,7 +33,7 @@ def db():
         import psycopg
         from psycopg.rows import dict_row
 
-        con = psycopg.connect(PG, row_factory=dict_row, prepare_threshold=None)
+        con = psycopg.connect(PG, row_factory=dict_row, prepare_threshold=None, connect_timeout=10)
     else:
         con = sqlite3.connect(
             env("SQLITE_PATH", str(ROOT / "scoutlens.db")), timeout=20
@@ -55,6 +56,7 @@ async def lifespan(app):
         for stmt in schema.split(";"):
             if stmt.strip():
                 sql(con, stmt if PG else stmt.replace("vector(384)", "text"))
+        sql(con, "CREATE INDEX IF NOT EXISTS jobs_by_recruiter ON jobs(owner, created DESC)")
         if PG:
             for table in ("recruiters", "sessions", "jobs", "candidates", "usage_log"):
                 sql(con, "ALTER TABLE " + table + " ENABLE ROW LEVEL SECURITY")
@@ -512,6 +514,35 @@ class Insight(BaseModel):
 
 class Consent(BaseModel):
     approved: bool = False
+
+
+@app.get("/api/jobs/{jid}/people/{cid}/questions")
+def interview_guide(jid: str, cid: str, user=Depends(owner)):
+    """Use the bundled encoder to select relevant skills for structured prompts."""
+    with db() as con:
+        job = jobrow(con, user, jid)
+        candidate = profile(con, user, jid, cid)
+    text = clean(candidate["resume"], candidate["name"])
+    required = json.loads(job["skills"]) or detect(job["jd"])
+    matches = assess(text, required, 0)
+    skills = list(dict.fromkeys(required + detect(text)))[:40]
+    if not skills:
+        skills = [job["title"]]
+    vectors = embed([job["jd"][:2000], text[:2000]] + skills)
+    ranks = vectors[2:] @ (0.65 * vectors[0] + 0.35 * vectors[1])
+    ranked = [skills[i] for i in np.argsort(-ranks)]
+    primary = next((s for s in ranked if s in matches["yes"]), ranked[0])
+    gap = next((s for s in ranked if s in matches["no"]), None)
+    secondary = next((s for s in ranked if s != primary), None)
+    return {"questions": [
+        f"How would you use {primary} in the {job['title']} role? Walk me through a concrete example.",
+        f"What could go wrong with that approach to {primary}, and how would you detect it?",
+        (f"How would you test your assumptions when working with {gap} for the first time on this team?"
+         if gap else "Which alternative did you consider, and what made you rule it out?"),
+        (f"How would you decide when to use {secondary} alongside {primary}?"
+         if secondary else "How would you explain the most difficult trade-off to a colleague outside your team?"),
+        f"Which outcome would you measure in your first month as {job['title']}, and what baseline would you use?",
+    ]}
 
 
 @app.post("/api/jobs/{jid}/people/{cid}/insights")
