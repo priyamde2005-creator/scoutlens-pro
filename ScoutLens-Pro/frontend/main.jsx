@@ -24,7 +24,7 @@ import {
   ChevronDown,
   ArrowLeft,
 } from "lucide-react";
-import { api, init, login, logout, download, csv, calendar } from "./api";
+import { requestReset, changePassword, api, init, login, logout, download, csv, calendar } from "./api";
 import { jobs as samples, job as template } from "./jobs";
 import "./style.css";
 
@@ -69,18 +69,46 @@ const brand = (
   </div>
 );
 function Auth({ ready, config }) {
-  const [signup, set] = useState(false),
-    [err, error] = useState(""),
-    [busy, work] = useState(false);
+  const [mode, setMode] = useState(config.recovery ? "reset" : "login");
+  const [email, setEmail] = useState("");
+  const [err, error] = useState(config.expiredLink ? "This link is invalid or expired. Request a new link." : "");
+  const [busy, work] = useState(false);
+  const [notice, notify] = useState("");
+  const signup = mode === "signup", forgot = mode === "forgot", reset = mode === "reset";
+  const title = { login: "Recruiter sign in", signup: "Create your account", forgot: "Forgot password?", reset: "Choose a new password" };
+  const description = {
+    login: "Sign in to review your candidates and interviews.",
+    signup: "Start a private hiring workspace. Use an email you own. Email verification is currently off.",
+    forgot: "Reset emails are currently available only to Supabase project team members. Other recruiters can contact the site owner for help.",
+    reset: "Choose a password with at least 10 characters.",
+  };
+  function switchTo(next) {
+    setMode(next);
+    error("");
+    notify("");
+  }
   async function submit(e) {
     e.preventDefault();
     const f = new FormData(e.target);
+    const password = f.get("password");
     work(true);
+    error("");
+    notify("");
     try {
-      await login(f.get("email"), f.get("password"), signup);
-      ready(true);
+      if (forgot) {
+        await requestReset(email.trim());
+        notify("If your account is eligible, check your inbox for a reset link.");
+      } else if (reset) {
+        if (password !== f.get("confirm")) throw new Error("Passwords do not match.");
+        await changePassword(password);
+        config.recovery = false;
+        ready(true);
+      } else {
+        await login(email.trim(), password, signup);
+        ready(true);
+      }
     } catch (x) {
-      error(x.message);
+      error(forgot && /not authorized/i.test(x.message) ? "Reset emails are limited to project team members." : x.message);
     } finally {
       work(false);
     }
@@ -89,50 +117,33 @@ function Auth({ ready, config }) {
     <div className="auth">
       <div>
         {brand}
-        <form onSubmit={submit}>
-          <h1>{signup ? "Create your account" : "Recruiter sign in"}</h1>
-          <p>
-            {signup
-              ? "Start a private hiring workspace."
-              : "Sign in to review your candidates and interviews."}
-          </p>
-          <label>
-            Work email
-            <input required type="email" name="email" autoComplete="email" />
-          </label>
-          <label>
-            Password
-            <input
-              name="password"
-              type="password"
-              minLength={10}
-              maxLength={160}
-              placeholder="At least 10 characters"
-              autoComplete={signup ? "new-password" : "current-password"}
-              required
-            />
-          </label>
+        <form key={mode} onSubmit={submit}>
+          <h1>{title[mode]}</h1>
+          <p>{description[mode]}</p>
+          {!reset && <label>Work email
+            <input required type="email" name="email" autoComplete="email" value={email}
+              onChange={e => setEmail(e.target.value)} />
+          </label>}
+          {!forgot && <label>{reset ? "New password" : "Password"}
+            <input name="password" type="password" required
+              minLength={signup || reset ? 10 : 1} maxLength={160}
+              placeholder={signup || reset ? "At least 10 characters" : "Enter your password"}
+              autoComplete={signup || reset ? "new-password" : "current-password"} />
+          </label>}
+          {reset && <label>Confirm password
+            <input name="confirm" required type="password" autoComplete="new-password" />
+          </label>}
           {err && <p role="alert">{err}</p>}
+          {notice && <p role="status">{notice}</p>}
           <button className="primary w-full" disabled={busy}>
-            {signup ? "Create account" : "Sign in"} <ArrowUpRight />
+            {busy ? "Please wait…" : signup ? "Create account" : forgot ? "Send reset link" : reset ? "Save password" : "Sign in"} <ArrowUpRight />
           </button>
         </form>
-        <button
-          className="bare mx-auto"
-          onClick={() => {
-            set(!signup);
-            error("");
-          }}
-        >
-          {signup
-            ? "Already registered? Sign in"
-            : "New to ScoutLens? Create an account"}
-        </button>
-        <p className="text-center">
-          {config.supabase
-            ? "Supabase authentication"
-            : "Local account · Saved on this server"}
-        </p>
+        {mode === "login" && config.supabase &&
+          <button disabled={busy} className="bare mx-auto" onClick={() => switchTo("forgot")}>Forgot password?</button>}
+        {!reset && <button disabled={busy} className="bare mx-auto" onClick={() => switchTo(mode === "login" ? "signup" : "login")}>
+          {mode === "login" ? "New to ScoutLens? Create an account" : "Back to sign in"}
+        </button>}
       </div>
     </div>
   );
