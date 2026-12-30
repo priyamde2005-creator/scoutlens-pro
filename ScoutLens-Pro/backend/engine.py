@@ -1,9 +1,8 @@
+import hashlib, os, tempfile, threading, urllib.request
 import csv, io, json, re, zipfile
 from pathlib import Path
 from functools import lru_cache
 import numpy as np
-import onnxruntime as ort
-from tokenizers import Tokenizer
 import pymupdf
 from docx import Document
 
@@ -62,15 +61,83 @@ def demo(i):
     )
 
 
+# One recognition job at a time keeps memory bounded on small servers.
+_SCAN_LOCK = threading.Lock()
+_DATA_CACHE = tempfile.TemporaryDirectory(prefix="scoutlens-ocr-")
+_ENGLISH_SHA256 = "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+
+
+@lru_cache(maxsize=1)
+def english_data():
+    """Prefer local Tesseract data. Only the public language pack is downloaded."""
+    for directory in (os.getenv("TESSDATA_PREFIX"), ROOT / "tessdata",
+                      "/usr/share/tesseract-ocr/5/tessdata", "/usr/share/tessdata"):
+        if directory and (Path(directory) / "eng.traineddata").is_file():
+            return str(directory)
+    url = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/eng.traineddata"
+    try:
+        with urllib.request.urlopen(url, timeout=15) as response:
+            data = response.read(5_000_001)
+        if hashlib.sha256(data).hexdigest() != _ENGLISH_SHA256:
+            raise ValueError("OCR language pack failed verification. Try a text PDF.")
+        (Path(_DATA_CACHE.name) / "eng.traineddata").write_bytes(data)
+    except OSError as exc:
+        raise ValueError("OCR language pack unavailable. Retry or use a text PDF.") from exc
+    return _DATA_CACHE.name
+
+
+def document_text(ext, raw):
+    image = ext != ".pdf"
+    if image and not raw.startswith(b"\x89PNG\r\n\x1a\n" if ext == ".png" else b"\xff\xd8\xff"):
+        raise ValueError("Invalid image. Choose a PNG or JPEG resume.")
+    if not _SCAN_LOCK.acquire(timeout=12):
+        raise ValueError("Document reader is busy. Please retry in a moment.")
+    try:
+        with pymupdf.open(stream=raw, filetype=ext[1:]) as doc:
+            if doc.needs_pass or len(doc) > 25:
+                raise ValueError("Use an unlocked PDF up to 25 pages")
+            parts, scans = [], 0
+            for page in doc:
+                native = "" if image else page.get_text()
+                # Keep text PDFs unchanged, even when other pages are scans.
+                if len(re.findall(r"\w", native)) >= 40:
+                    parts.append(native)
+                    continue
+                images = page.get_image_info()
+                if not image and not any(i["width"] * i["height"] >= 40000 for i in images):
+                    parts.append(native)
+                    continue
+                scans += 1
+                if scans > 5:
+                    raise ValueError("Maximum 5 scanned pages per resume. Split the PDF.")
+                if sum(i["width"] * i["height"] for i in images) > 20000000:
+                    raise ValueError("Scan too large. Reduce the image resolution and retry.")
+                rect = page.rect
+                if not 0 < max(rect.width, rect.height) < 100000:
+                    raise ValueError("Invalid scan dimensions.")
+                scale = min(3, 2400 / max(rect.width, rect.height))
+                pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+                pix.set_dpi(200, 200)
+                try:
+                    pdf = pix.pdfocr_tobytes(language="eng", tessdata=english_data())
+                    with pymupdf.open("pdf", pdf) as recognized:
+                        scanned = recognized[0].get_text()
+                except ValueError:
+                    raise
+                except Exception as exc:
+                    raise ValueError("OCR failed. Try a clearer scan or a text PDF.") from exc
+                parts.append(scanned if len(scanned.strip()) > len(native.strip()) else native)
+            return "\n".join(parts)
+    finally:
+        _SCAN_LOCK.release()
+
+
 def read_file(name, raw):
     if len(raw) > 5000000:
         raise ValueError("Maximum 5 MB per file")
     ext = Path(name).suffix.lower()
-    if ext == ".pdf":
-        with pymupdf.open(stream=raw, filetype="pdf") as doc:
-            if doc.needs_pass or len(doc) > 25:
-                raise ValueError("Use an unlocked PDF up to 25 pages")
-            text = "\n".join(p.get_text() for p in doc)
+    if ext in (".pdf", ".png", ".jpg", ".jpeg"):
+        text = document_text(ext, raw)
     elif ext == ".docx":
         with zipfile.ZipFile(io.BytesIO(raw)) as z:
             if sum(i.file_size for i in z.infolist()) > 30000000:
@@ -102,10 +169,10 @@ def read_file(name, raw):
             raise ValueError("CSV is empty")
         return entries
     else:
-        raise ValueError("Choose PDF, DOCX, TXT or CSV")
+        raise ValueError("Choose PDF, JPG, PNG, DOCX, TXT or CSV")
     text = text.strip()
     if len(text) < 15 or "\x00" in text:
-        raise ValueError("No readable text. Run OCR for scans.")
+        raise ValueError("No readable text. Try a clearer, upright English scan or a text PDF.")
     first = text.splitlines()[0].strip()
     return [
         (
@@ -135,6 +202,8 @@ def clean(text, name):
 
 @lru_cache(maxsize=1)
 def model():
+    import onnxruntime as ort
+    from tokenizers import Tokenizer
     tok = Tokenizer.from_file(str(ROOT / "model/tokenizer.json"))
     tok.enable_padding()
     tok.enable_truncation(max_length=256)
