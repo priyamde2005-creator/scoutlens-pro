@@ -9,6 +9,7 @@ services:
       set -eu
       pip install -r requirements.txt
       test -s backend/model/model_quantized.onnx
+      (cd frontend && npm ci --include=dev && npm run build)
       test -s frontend/dist/index.html
     startCommand: python -m uvicorn backend.main:app --host 0.0.0.0 --port "$PORT"
     healthCheckPath: /api/config
