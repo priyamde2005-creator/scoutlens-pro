@@ -1,10 +1,22 @@
-# ScoutLens Pro
+# ScoutLens Pro — AI-Powered Resume Screening & Candidate Matching
 
-**[Open the live demo](https://scoutlens-pro-preview.onrender.com/) · [Explore the code](./ScoutLens-Pro/) · [Try a sample resume](./ScoutLens-Pro/examples/)**
+> Built by [Priyam De](https://github.com/priyamde2005-creator) with React, FastAPI, PostgreSQL and MiniLM
 
-ScoutLens helps recruiters see why a resume matches a role. Open a candidate to see the exact lines behind each matched skill, check what needs a follow-up question, and compare shortlisted candidates side by side.
+## Live Demo
 
-I built ScoutLens with React, FastAPI and PostgreSQL. The MiniLM matching model runs on the application server, so the core workflow needs no paid AI API.
+**Live App**  [https://scoutlens-pro-preview.onrender.com/](https://scoutlens-pro-preview.onrender.com/)
+
+**Backend API**  [https://scoutlens-pro-preview.onrender.com/docs](https://scoutlens-pro-preview.onrender.com/docs)
+
+**Sample Resumes**  [Browse the PDF, DOCX and CSV examples](./ScoutLens-Pro/examples/)
+
+## What It Does
+
+ScoutLens Pro helps recruiters compare resumes with a job description and see the evidence behind each match.
+
+- **Read resumes** from PDFs, DOCX, TXT, CSV and image files. Tesseract OCR extracts text from English scans.
+- **Rank candidates** using skill coverage and MiniLM semantic similarity. Check the resume excerpts behind each match.
+- **Compare shortlisted candidates** side by side, prepare interview questions and export interview dates to a calendar.
 
 ## Try the demo in two minutes
 
