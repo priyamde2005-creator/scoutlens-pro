@@ -6,6 +6,10 @@ ScoutLens Pro helps recruiters compare resumes against a job description, inspec
 
 ## Live Demo
 
+**[Try Live Demo — no registration required](https://scoutlens-pro-preview.onrender.com/?demo=1)**
+
+Explore 20 fictional Data Analyst candidates, compare a shortlist and practice interview questions. The demo uses precomputed scores and keeps your notes and selections in this tab. Exiting or refreshing clears them.
+
 **Live App** · [Open ScoutLens Pro](https://scoutlens-pro-preview.onrender.com/)
 
 **Backend API** · [Explore the FastAPI endpoints](https://scoutlens-pro-preview.onrender.com/docs)
@@ -14,7 +18,7 @@ ScoutLens Pro helps recruiters compare resumes against a job description, inspec
 
 **Original Catalyst Video** · [Watch the hackathon demo](https://www.youtube.com/watch?v=FZ7_DsGO0-w) · Shows the earlier version.
 
-### Try it in two minutes
+### Try the full recruiter workspace
 
 1. Sign in or create a recruiter account. The hosted app may take a moment to wake up.
 2. Choose **Data Analyst** to load 20 fictional profiles. Open **Meera Krishnan → Match** and inspect the resume excerpts.
