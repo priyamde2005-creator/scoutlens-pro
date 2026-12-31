@@ -32,6 +32,46 @@ Use sample data for the demo. For real resume review, choose **Match only** and 
 5. **Review a shortlist.** Search by meaning, compare profiles side by side, use blind review and export the current results as CSV.
 6. **Prepare for interviews.** Use a 13-question interview workspace, request follow-ups, schedule a meeting and download a private PDF.
 
+## Architecture
+
+```mermaid
+flowchart TB
+    R["RECRUITER<br/>Enter a job description<br/>Upload resumes or try 20 sample profiles"]
+    UI["FRONTEND · React + Vite<br/>Job dashboard · Resume upload · Candidate review"]
+    R --> UI
+
+    subgraph API["BACKEND · Python + FastAPI"]
+        P["JOB AND RESUME PARSING<br/>Skill detection · Text extraction · Tesseract OCR"]
+        A["QUALIFICATIONS<br/>Skills · 45%<br/>Experience · 15%<br/>Education · 10%"]
+        B["SEMANTIC MATCH<br/>MiniLM embeddings<br/>Cosine similarity<br/>Role fit · 30%"]
+        C["SIMULATED CONVERSATION<br/>3 questions · 3 replies<br/>Role interest · 40%<br/>Pay and location · 30%<br/>Availability and interview · 30%"]
+        M["MATCH SCORE<br/>0–100"]
+        I["SIMULATED INTEREST<br/>0–100"]
+        K["FINAL RANKING<br/>0.6 × Match + 0.4 × Interest"]
+        P --> A
+        P --> B
+        P --> C
+        A --> M
+        B --> M
+        C --> I
+        M -->|60%| K
+        I -->|40%| K
+    end
+
+    UI -->|"POST /api/jobs/{jid}/review"| P
+    K -->|Ranked profiles · JSON| O["RECRUITER DASHBOARD<br/>Match evidence · Skill gaps · Conversation<br/>Compare candidates and save a shortlist"]
+    O --> W["INTERVIEW WORKSPACE<br/>13 questions · Follow-ups · Scheduling<br/>Saved answers and recruiter feedback"]
+    W --> F["REPORTS<br/>Interview progress · Private PDFs · CSV export"]
+    classDef box font-family:monospace,stroke-width:1px
+    class R,UI,P,A,B,C,M,I,K,O,W,F box
+```
+
+The dashboard requests rankings through `POST /api/jobs/{jid}/review`. FastAPI checks job ownership and returns every profile in the pool. The top five below are an example of that response.
+
+**What runs locally?** The bundled MiniLM model converts text into 384-dimensional vectors. The server compares vectors using cosine similarity. Core ranking and the six-message simulation work without a Groq key.
+
+**What leaves the app?** An optional, recruiter-approved Groq review sends the job description and a partially redacted resume excerpt. Identifying details may remain. The alternative Groq conversation does not affect ranking. The separate email draft requires recruiter action. Sample profiles cannot receive email, and inbox replies do not automatically change scores.
+
 ## Interview workspace
 
 Open **Reports → Interview reports**. Find a candidate, then select **Start** or **Review**. You can also open a candidate’s **Interview** tab and choose **Open interview**.
@@ -42,35 +82,6 @@ Open **Reports → Interview reports**. Find a candidate, then select **Start** 
 4. **Save & close** pauses the timer and stores the current question, answers and feedback. Reopen the same candidate to continue. **Mark complete** updates the Reports status. There is one saved session per candidate per job.
 
 Filter reports by status, export CSV or download an individual PDF. PDFs include private notes and answers. Blind review hides interview records. Interview feedback never changes the 60/40 ranking.
-
-## Architecture
-
-```mermaid
-flowchart TD
-    R[Recruiter] --> UI[React dashboard]
-    UI -->|Job description and profiles| API[FastAPI]
-    API --> JD[Job requirements and skills]
-    API --> P[Resume parser and Tesseract OCR]
-    API --> D[20 synthetic profiles]
-    P --> E[MiniLM embeddings and skill evidence]
-    D --> E
-    JD --> M[Match score]
-    E --> M
-    E --> C[Three simulated rounds]
-    JD --> C
-    C --> I[Simulated interest score]
-    M -->|60%| K[Combined ranking]
-    I -->|40%| K
-    K --> V[Ranked profiles and score breakdowns]
-    V --> S[Shortlist, interviews and reports]
-    API <--> DB[(PostgreSQL or local SQLite)]
-```
-
-The dashboard requests rankings through `POST /api/jobs/{jid}/review`. FastAPI checks job ownership and returns every profile in the pool. The top five below are an example of that response.
-
-**What runs locally?** The bundled MiniLM model converts text into 384-dimensional vectors. The server compares vectors using cosine similarity. Core ranking and the six-message simulation work without a Groq key.
-
-**What leaves the app?** An optional, recruiter-approved Groq review sends the job description and a partially redacted resume excerpt. Identifying details may remain. The alternative Groq conversation does not affect ranking. The separate email draft requires recruiter action. Sample profiles cannot receive email, and inbox replies do not automatically change scores.
 
 ## Scoring Logic
 
