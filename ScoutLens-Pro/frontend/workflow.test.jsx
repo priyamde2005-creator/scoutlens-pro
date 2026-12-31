@@ -11,6 +11,42 @@ test("recruiter onboarding, job, shortlist, comparison, blind mode and three con
   await import("./main.jsx");
   const click = async (pattern) =>
     fireEvent.click(await screen.findByText(pattern, {}, { timeout: 12000 }));
+  await screen.findByText("Welcome back");
+  await click("Light mode");
+  expect(localStorage.theme).toBe("light");
+  const password=screen.getByLabelText("Password");
+  fireEvent.click(screen.getByLabelText("Show password"));
+  expect(password.type).toBe("text");
+  fireEvent.click(screen.getByLabelText("Hide password"));
+  expect(password.type).toBe("password");
+  await click("Privacy policy");
+  await screen.findByText("Guest demo");
+  fireEvent.click(screen.getByLabelText("Close"));
+  const request=global.fetch;
+  const guard=vi.fn(()=>{throw Error("Guest tried to access an API")});
+  global.fetch=guard;
+  await click("Try Live Demo");
+  expect(screen.getByText("Candidates (20)")).toBeTruthy();
+  await click("Add to shortlist");
+  await click("Priya Nair");
+  await click("Add to shortlist");
+  await click("Compare (2)");
+  await screen.findByText("Compare demo shortlist");
+  fireEvent.click(screen.getByLabelText("Close"));
+  await click("Interview");
+  fireEvent.change(screen.getByLabelText("Practice notes"),{target:{value:"temporary only"}});
+  await click("Conversation");
+  expect(document.querySelectorAll(".bubble.reply")).toHaveLength(3);
+  await click("Exit demo");
+  fireEvent.click(screen.getByLabelText("Preview Priya Nair"));
+  await click("Interview");
+  expect(screen.getByLabelText("Practice notes").value).toBe("");
+  expect(screen.getByText("Shortlist (0)")).toBeTruthy();
+  await click("Dark mode");
+  expect(localStorage.theme).toBe("dark");
+  await click("Exit demo");
+  expect(guard).not.toHaveBeenCalled();
+  global.fetch=request;
   await click(/New to ScoutLens/);
   fireEvent.change(screen.getByLabelText("Work email"), {
     target: { value: "test" + Date.now() + "@example.org" },
@@ -19,6 +55,7 @@ test("recruiter onboarding, job, shortlist, comparison, blind mode and three con
     target: { value: "mock-password-2027" },
   });
   await click("Create account");
+  await screen.findByText("New job", {}, {timeout:12000});
   await click("Data Analyst");
   await click("Meera Krishnan");
   await click("Conversation");
@@ -81,5 +118,5 @@ test("recruiter onboarding, job, shortlist, comparison, blind mode and three con
   fireEvent.click(screen.getByLabelText("Close interview"));
   expect(screen.getAllByText("Completed").length).toBeGreaterThan(1);
   await click("Sign out");
-  await screen.findByText("Recruiter sign in");
+  await screen.findByText("Welcome back");
 }, 40000);
