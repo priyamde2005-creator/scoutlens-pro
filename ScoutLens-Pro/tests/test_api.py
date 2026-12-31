@@ -73,6 +73,12 @@ class Workflow(unittest.TestCase):
 
             rows = review()
             self.assertEqual(len(rows), 24)
+            for mode, key in [({}, "combined"), ({"match_only": True}, "match"), ({"semantic": True}, "semantic")]:
+                ranked = review(**mode)
+                self.assertEqual([x["score"] for x in ranked], sorted((x[key] for x in ranked), reverse=True))
+                for x in ranked:
+                    self.assertEqual(len(x["messages"]), 3)
+                    self.assertAlmostEqual(x["combined"], 0.6*x["match"] + 0.4*x["interest"])
             self.assertIn("SQL", rows[0]["yes"])
             blind = review(blind=True)
             self.assertTrue(
@@ -165,6 +171,47 @@ class Workflow(unittest.TestCase):
             self.assertEqual(len(review()), 23)
             self.assertEqual(c.delete(j, headers=a).status_code, 200)
             self.assertEqual(c.get("/api/jobs", headers=a).json(), [])
+
+
+from backend.main import rank_profile, assess, DEMO, demo, clean, vector, np
+
+class TestRanking(unittest.TestCase):
+    job = dict(title='Data Analyst',jd="Required: SQL\nPreferred: Python\nExperience: 4–7 years\nBachelor's degree")
+    def evaluate(self, text, d=None, blind=False, similarity=0.72):
+        a = assess(text,['SQL','Python'],similarity)
+        return rank_profile(self.job,'',['SQL','Python'],text,d or {},a,blind)
+
+    def test_weights_and_missing(self):
+        x=self.evaluate("SQL analyst with 2 years of experience. B.Tech")
+        self.assertEqual(x['match_parts'],{'Skills':67,'Role & background':72,'Experience':50,'Education':100})
+        self.assertEqual(x['match'],69)
+        y=self.evaluate('Python')
+        self.assertEqual(y['match_parts']['Skills'],33)
+        self.assertIsNone(y['match_parts']['Education'])
+        self.assertIsNone(y['match_parts']['Experience'])
+        self.assertEqual(y['signals']['Availability'],50)
+
+    def test_simulation(self):
+        x=self.evaluate("SQL",{"open_to_work":False})
+        y=self.evaluate("SQL",{"availability":"Immediate","open_to_work":True})
+        self.assertLess(x['interest'],y['interest'])
+        self.assertEqual(len(x['messages']),3)
+        self.assertIn('not considering',x['messages'][1])
+        self.assertEqual(y['signals']['Availability'],100)
+        self.assertEqual(self.evaluate("SQL",blind=True)['messages'],[])
+
+    def test_pool(self):
+        scores=set()
+        jd=vector(self.job['title']+'\n'+self.job['jd'])
+        for i,d in enumerate(DEMO):
+            name,text=demo(i)
+            text=clean(text,name)
+            x=self.evaluate(text,d,similarity=np.dot(vector(text),jd))
+            for key in ['match','interest','combined']:
+                self.assertTrue(0<=x[key]<=100)
+            self.assertAlmostEqual(x['combined'],.6*x['match']+.4*x['interest'])
+            scores.add(x['interest'])
+        self.assertGreater(len(scores),2)
 
 
 if __name__ == "__main__":
