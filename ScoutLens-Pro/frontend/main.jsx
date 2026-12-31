@@ -1143,26 +1143,21 @@ function Detail({
     [notes, N] = useState(c.notes),
     [when, W] = useState(local(c.meeting)),
     [subject, S] = useState(job.title + " opportunity");
-  const initial =
-    "Hi " +
-    c.name.split(" ")[0] +
-    ", I’m recruiting for a " +
-    job.title +
-    " position. Would you be open to a short call about the role?";
+  const initial = [
+    "Hi " + c.name.split(" ")[0] + ",",
+    "I’m recruiting for the " + job.title + " position." +
+      (c.yes?.length ? " Your experience with " + c.yes.slice(0,2).join(" and ") + " caught my attention." : ""),
+    "Could you reply with your thoughts on these three questions?",
+    "1. How does this role fit your career goals?",
+    "2. What salary range and work location would you prefer?",
+    "3. When could you start, and would you be available for a short interview?",
+    "Thanks for your time.",
+  ].join("\n\n");
   const [draft, D] = useState(initial);
   const [guide, setGuide] = useState(null);
-  const messages = c.messages || ai?.messages || [
-    initial,
-    c.available
-      ? "Could you share more about the team and the interview process?" +
-        (c.availability ? " My availability is " + c.availability + "." : "")
-      : "Thanks for reaching out. I’m not considering a move right now.",
-    c.available
-      ? "Of course. Let’s start with a short call about the team’s work and your experience with " +
-        (c.yes[0] || "similar roles") +
-        ". What time suits you?"
-      : "Thanks for letting me know. I’ll close the conversation here.",
-  ];
+  const rounds = ["Role interest", "Pay & location", "Availability & interview"];
+  const weights = [40, 30, 30];
+  const messages = c.messages || [];
   const path = "people/" + c.id + "/";
   const generate = () => {
     if (
@@ -1247,7 +1242,7 @@ function Detail({
           </div>
           {c.combined != null && <>
             <p>0.6 × {c.match} + 0.4 × {c.interest} = <strong>{c.combined}</strong> / 100</p>
-            <p>Ranked by {ranking === "semantic" ? "meaning" : ranking === "match" ? "match" : "combined score"}. Interest comes from a fictional reply. Verify interest directly before making decisions.</p>
+            <p>Ranked by {ranking === "semantic" ? "meaning" : ranking === "match" ? "match" : "combined score"}. Interest comes from three fictional replies. Verify interest directly before making decisions.</p>
             <details className="my-4">
               <summary>How these scores were calculated</summary>
               <h3>Match</h3>
@@ -1257,7 +1252,7 @@ function Detail({
               {c.preferred.length > 0 && <p>Preferred skills count half as much as required skills. Preferred skills include {c.preferred.join(", ")}.</p>}
               <h3>Simulated interest</h3>
               <p>{Object.entries(c.signals).map(([k,v])=>k+" "+v).join(" · ")}</p>
-              <p>Availability — {c.notice}. All three factors count equally.</p>
+              <p>Round weights are 40%, 30% and 30%. Unknown details count as 50. A decline sets simulated interest to zero.</p>
             </details>
           </>}
           <h3>Resume evidence</h3>
@@ -1294,25 +1289,29 @@ function Detail({
       )}
       {tab === "Conversation" && (
         <>
-          <p>Three simulated messages · Neither sent nor received</p>
-          {c.signals && <div className="item">
-            <b>Simulated interest · {c.interest}/100</b>
-            <p>{Object.entries(c.signals).map(([k,v])=>k+" "+v).join(" · ")}</p>
-            <p>Availability — {c.notice}</p>
-          </div>}
-          {messages.map((m, i) => (
-            <div className={"bubble " + (i === 1 ? "reply" : "")} key={i}>
-              <small>{i === 1 ? "Candidate · simulated" : "Recruiter"}</small>
-              <div>{m}</div>
+          <h3>Simulated conversation</h3>
+          <p>3 questions · 3 replies · No messages sent</p>
+          <p>{c.demo ? "Fictional answers based on this sample profile." : "These are hypothetical replies. Confirm preferences with the candidate."}</p>
+          {messages.length === 6 ? <>
+            <div className="item">
+              <b>Simulated interest · {c.interest}/100</b>
+              <p>{rounds.map((key,i)=>c.signals[key]+" × "+weights[i]+"%").join(" + ")} = {c.interest}</p>
+              <small>{c.notice === "Declined" ? "Declined · No further outreach suggested." : "Unknown details get 50 points. Confirm pay, location and dates directly."}</small>
             </div>
-          ))}
-          {ai?.messages && <details><summary>Alternative Groq draft · unscored</summary>
-            {ai.messages.map((m,i)=><p key={i}>{m}</p>)}</details>}
+            {rounds.map((key,i)=><section key={key}>
+              <h3>{i+1}. {key}</h3>
+              <small>{c.signals[key]}/100 · {weights[i]}% of interest</small>
+              <div className="bubble"><small>Recruiter</small><div>{messages[2*i]}</div></div>
+              <div className="bubble reply"><small>Candidate · simulated</small><div>{messages[2*i+1]}</div></div>
+            </section>)}
+          </> : <p>Reload the job to get the latest conversation.</p>}
+          {ai?.messages?.length === 6 && <details><summary>Alternative Groq draft · unscored</summary>
+            {ai.messages.map((m,i)=><p key={i}><b>{i%2 ? "Candidate · simulated" : "Recruiter"}</b> — {m}</p>)}</details>}
           <h3>Email draft</h3>
           <p>
             {c.demo
               ? "Sending is disabled for samples."
-              : c.email || "No email address found. Copy your draft instead."}
+              : c.email ? "Review before sending to " + c.email + ". Check your inbox for real replies." : "No email address found. Copy your draft instead."}
           </p>
           <label>
             Subject
@@ -1321,7 +1320,7 @@ function Detail({
           <label>
             Message
             <textarea
-              rows="5"
+              rows="10"
               value={draft}
               onChange={(e) => D(e.target.value)}
             />
