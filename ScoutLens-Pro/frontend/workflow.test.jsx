@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { test, expect, vi } from "vitest";
 import { screen, fireEvent, waitFor } from "@testing-library/react";
-test("recruiter onboarding, job, shortlist, comparison, blind mode and three-message exchange", async () => {
+test("recruiter onboarding, job, shortlist, comparison, blind mode and three conversation rounds", async () => {
   document.body.innerHTML = '<div id="root"></div>';
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
@@ -22,7 +22,11 @@ test("recruiter onboarding, job, shortlist, comparison, blind mode and three-mes
   await click("Data Analyst");
   await click("Meera Krishnan");
   await click("Conversation");
-  expect(document.querySelectorAll(".bubble").length).toBe(3);
+  expect(document.querySelectorAll(".bubble").length).toBe(6);
+  expect(document.querySelectorAll(".bubble.reply").length).toBe(3);
+  expect(screen.getByText(/3 questions · 3 replies/)).toBeTruthy();
+  expect(screen.getByLabelText("Message").value).toContain("3. When could you start");
+  expect(screen.getByText(/Open mail app|Approve & send/).disabled).toBe(true);
   fireEvent.click(screen.getByLabelText("Save Meera Krishnan"));
   await waitFor(() =>
     expect(
