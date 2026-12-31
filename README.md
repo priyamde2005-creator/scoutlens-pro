@@ -1,100 +1,213 @@
 # ScoutLens Pro (Catalyst 2.0) — AI-Powered Talent Scouting & Recruitment Platform
 
-> An enhanced version of [Catalyst](https://github.com/priyamde2005-creator/catalyst-talent-agent), originally developed for the Deccan AI Hackathon.
->
-> Built by [Priyam De](https://github.com/priyamde2005-creator) with React, FastAPI, PostgreSQL and MiniLM
+> Built by [Priyam De](https://github.com/priyamde2005-creator). ScoutLens Pro grew out of [Catalyst](https://github.com/priyamde2005-creator/catalyst-talent-agent), a project for the Deccan AI Hackathon.
+
+ScoutLens Pro helps recruiters compare resumes against a job description, inspect the evidence behind each score and prepare for interviews. The original Catalyst demo used 20 fixed profiles. This version adds recruiter accounts, saved jobs, resume uploads, OCR and a three-round conversation simulator.
 
 ## Live Demo
 
-**Live App**  [https://scoutlens-pro-preview.onrender.com/](https://scoutlens-pro-preview.onrender.com/)
+**Live App** · [Open ScoutLens Pro](https://scoutlens-pro-preview.onrender.com/)
 
-**Backend API**  [https://scoutlens-pro-preview.onrender.com/docs](https://scoutlens-pro-preview.onrender.com/docs)
+**Backend API** · [Explore the FastAPI endpoints](https://scoutlens-pro-preview.onrender.com/docs)
 
-**Sample Resumes**  [Browse the PDF, DOCX and CSV examples](./ScoutLens-Pro/examples/)
+**Sample Resumes** · [PDF, DOCX and CSV files](./ScoutLens-Pro/examples/)
+
+**Original Catalyst Video** · [Watch the hackathon demo](https://www.youtube.com/watch?v=FZ7_DsGO0-w) · Shows the earlier version.
+
+### Try it in two minutes
+
+1. Sign in or create a recruiter account. The hosted app may take a moment to wake up.
+2. Choose **Data Analyst** to load 20 fictional profiles. Open **Meera Krishnan → Match** and inspect the resume excerpts.
+3. Open **Conversation** to see three recruiter questions and three simulated replies. No messages are sent.
+4. Bookmark two candidates and choose **Compare**. Switch between **Combined**, **Match only** and **Meaning only** to see what changes.
+
+Use sample data for the demo. For real resume review, choose **Match only** and confirm interest directly with the candidate.
 
 ## What It Does
 
-ScoutLens Pro helps recruiters compare resumes with a job description and see the evidence behind each match.
+1. **Define a role.** Paste a job description or start from one of six templates. Review the detected skills or enter your own.
+2. **Build a candidate pool.** Add or remove sample profiles, upload resumes or import a CSV. The parser reads selectable text first and uses English OCR for images and scanned PDF pages.
+3. **Explain each match.** Compare skills, experience, education and role similarity. Open the supporting text to check whether a skill was used in context.
+4. **Simulate an exchange.** Explore how a candidate might respond to the role, compensation, work arrangement and interview timing.
+5. **Review a shortlist.** Search by meaning, compare profiles side by side, use blind review and export the current results as CSV.
+6. **Prepare for interviews.** Review three role-specific questions, save notes, schedule an interview and download a calendar event.
 
-- **Read resumes** from PDFs, DOCX, TXT, CSV and image files. Tesseract OCR extracts text from English scans.
-- **Rank candidates** using a 60/40 combination of job fit and simulated interest. Check the resume excerpts behind each match.
-- **Compare shortlisted candidates** side by side, prepare interview questions and export interview dates to a calendar.
+## Architecture
 
-## Try the demo in two minutes
+```mermaid
+flowchart TD
+    R[Recruiter] --> UI[React dashboard]
+    UI -->|Job description and profiles| API[FastAPI]
+    API --> JD[Job requirements and skills]
+    API --> P[Resume parser and Tesseract OCR]
+    API --> D[20 synthetic profiles]
+    P --> E[MiniLM embeddings and skill evidence]
+    D --> E
+    JD --> M[Match score]
+    E --> M
+    E --> C[Three simulated rounds]
+    JD --> C
+    C --> I[Simulated interest score]
+    M -->|60%| K[Combined ranking]
+    I -->|40%| K
+    K --> V[Ranked profiles and score breakdowns]
+    V --> S[Shortlist, interviews and reports]
+    API <--> DB[(PostgreSQL or local SQLite)]
+```
 
-1. Sign in with Google or create an account with a verified email. The free server may take a minute to wake up.
-2. Choose **Data Analyst** to load 20 fictional candidates. No resume upload is needed.
-3. Open **Meera Krishnan → Match**. Look for SQL, Excel and Python under **Resume evidence**. Check whether Tableau appears under **Skills to verify**.
-4. Bookmark two candidates and select **Compare**. Switch to **Meaning only** to see how the ranking changes when you remove the skill checklist.
+The dashboard requests rankings through `POST /api/jobs/{jid}/review`. FastAPI checks job ownership and returns every profile in the pool. The top five below are an example of that response.
 
-Use sample data for the demo. **Conversation** shows three simulated rounds with six messages. It does not contact the sample candidates.
+**What runs locally?** The bundled MiniLM model converts text into 384-dimensional vectors. The server compares vectors using cosine similarity. Core ranking and the six-message simulation work without a Groq key.
 
-## How the ranking works
-
-| Stage | Implementation |
-| --- | --- |
-| Read the resume | PyMuPDF extracts selectable text. Tesseract reads English scans, including JPG, PNG and scanned pages within a PDF. DOCX, TXT and CSV are also supported. |
-| Find evidence | A skill dictionary and aliases identify direct mentions. The interface shows excerpts so the recruiter can check context. |
-| Compare meaning | MiniLM converts the job and resume text into 384-dimensional vectors. Cosine similarity measures how closely they relate. |
-| Support review | Blind review hides identifying fields. Recruiters can compare profiles, save interview notes, download a calendar event and export a report. |
+**What leaves the app?** An optional, recruiter-approved Groq review sends the job description and a partially redacted resume excerpt. Identifying details may remain. The alternative Groq conversation does not affect ranking. The separate email draft requires recruiter action. Sample profiles cannot receive email, and inbox replies do not automatically change scores.
 
 ## Scoring Logic
 
 ### Match Score (0–100)
 
-| Factor | Weight | What ScoutLens compares |
+| Factor | Weight | How it works |
 | --- | ---: | --- |
-| Skills | 45% | Required skills count twice as much as skills on a Preferred line. |
-| Role and background | 30% | MiniLM compares resume text with the job title and description using cosine similarity. |
-| Experience | 15% | Stated years against the minimum in the job description, capped at full credit. |
-| Education | 10% | Recognized degree level against the requested qualification. |
+| Skills | 45% | Required skills count twice as much as skills listed on a preferred line. |
+| Role and background | 30% | MiniLM compares the resume with the job title and description. |
+| Experience | 15% | Stated years are compared with the minimum requirement, up to full credit. |
+| Education | 10% | The parser compares recognized degree levels when both are available. |
 
-If a requirement or corresponding experience or degree is missing, the app omits that factor and redistributes its weight. A missing skill mention is a prompt to check the resume. The model does not verify credentials.
+When a factor cannot be evaluated, its weight is redistributed across the available factors. Missing skill mentions are listed for review. A mention alone cannot establish proficiency.
 
 ### Interest Score (0–100, simulated)
 
-Open **Conversation** to review six messages in three rounds. The local simulation uses MiniLM and scripted replies. It sends nothing to the candidate.
+| Round | Recruiter question | Weight within interest | Points in final score |
+| --- | --- | ---: | ---: |
+| 1 | How does this role fit your career plans? | 40% | 16 |
+| 2 | What salary and work location would suit you? | 30% | 12 |
+| 3 | When could you start, and would you be open to an interview? | 30% | 12 |
 
-| Round | Weight | What the simulation uses |
-| --- | ---: | --- |
-| Role interest | 40% | Semantic alignment selects a fictional reply. MiniLM compares it with positive and negative examples. |
-| Pay and location | 30% | The average of salary compatibility and work preferences. The 20 demo profiles have fictional work preferences. An uploaded resume’s current address does not establish willingness to relocate. |
-| Availability and interview | 30% | The average of notice-period readiness and simulated willingness to interview. For uploaded resumes, interview willingness stays unknown. |
+MiniLM and rules select and score scripted replies. The second round averages salary and work preferences. The third averages notice-period readiness and simulated interview willingness. Each demo profile has a fictional work preference. For uploaded resumes, the app leaves interview willingness unknown.
 
-Unknown details receive 50 points. A decline sets interest to zero and the remaining exchanges close the conversation. For example, round scores of 90, 85 and 80 give **85.5/100**.
+Unknown terms or availability receive a neutral 50. A simulated decline sets interest to zero and the remaining exchanges close the conversation. **A simulation cannot establish a real person's interest.**
 
-The separate email draft contains three questions for a real candidate. Review it before sending. Replies go to your inbox and do not update the simulation. Sample profiles cannot receive email. The optional Groq draft is unscored.
-
-### Combined Score (final ranking)
+### Combined Score (Final Ranking)
 
 ```text
+Interest Score = 0.4 × Role interest + 0.3 × Pay and location + 0.3 × Availability and interview
 Combined Score = 0.6 × Match Score + 0.4 × Interest Score
 ```
 
-A match of 85 and simulated interest of 70 give **79/100**. The simulation sends no messages and cannot tell you how a real candidate feels. Use **Match only** for resume review or **Meaning only** for semantic search. Confirm interest directly with the candidate.
+## Sample Input
 
-## Engineering highlights
+Create a **New job** titled **Senior ML Engineer**. Leave the skills field blank for automatic detection, select **Include 20 sample resumes** and paste the following description.
 
-- **[Resume parser and scoring](./ScoutLens-Pro/backend/engine.py)** — Direct text extraction avoids unnecessary OCR. Each resume can contain up to five scanned pages and each file can be up to 5 MB.
-- **[FastAPI backend](./ScoutLens-Pro/backend/main.py)** — Recruiter accounts have separate jobs and candidate lists. The hosted version uses Supabase Auth and PostgreSQL with pgvector. Local development uses SQLite.
-- **[React workspace](./ScoutLens-Pro/frontend/main.jsx)** — Recruiters can inspect evidence, edit outreach drafts and track interviews in one place.
-- **[API workflow tests](./ScoutLens-Pro/tests/test_api.py)** and **[interface tests](./ScoutLens-Pro/frontend/workflow.test.jsx)** — Cover recruiter access boundaries, duplicate uploads, shortlisting and blind review.
+```text
+We are looking for a Senior ML Engineer with 4-7 years of experience.
 
-## Run locally
+Required: Python, PyTorch, NLP, Transformer models, FastAPI, AWS
+Preferred: LLM experience, MLOps, vector databases
 
-Use Python 3.12 and Node.js 24. On Windows, open the `ScoutLens-Pro` folder, run `npm ci` and `npm run build` inside `frontend`, then double-click `start.bat` in the parent folder. From the repository root on macOS or Linux, run
+Responsibilities: Build NLP models, deploy to production, mentor juniors
+Location: Bangalore (Hybrid)
+Salary: 20-35 LPA
+```
+
+## Sample Output
+
+These are the first five results from a local run of the review API using the 20 bundled profiles, automatic skill detection and **Combined** ranking.
+
+| Rank | Candidate | Role | Match | Simulated interest | Combined |
+| ---: | --- | --- | ---: | ---: | ---: |
+| 1 | Ananya Ghosh | ML Engineer | 79 | 67.0 | **74.20** |
+| 2 | Riya Chatterjee | NLP Engineer | 68 | 83.2 | **74.08** |
+| 3 | Arjun Sharma | Senior Software Engineer | 62 | 83.2 | **70.48** |
+| 4 | Divya Menon | Junior ML Engineer | 43 | 87.7 | **60.88** |
+| 5 | Rohan Joshi | Backend Engineer | 46 | 72.4 | **56.56** |
+
+**Why did Ananya rank first?** Her 11-point match advantage over Riya added 6.60 points to her final score. Riya’s higher simulated interest offset 6.48 points of that lead. The final margin was **0.12 points**.
+
+### Inside Ananya’s simulated conversation
+
+| Round | Recruiter | Simulated candidate | Score |
+| --- | --- | --- | ---: |
+| 1 | We’re hiring for the Senior ML Engineer role. Your resume mentions FastAPI, MLOps. How does this role fit your career plans? | My current role is ML Engineer. That sounds exciting. I’d love to learn how I could grow in this role. | 76 |
+| 2 | We’re offering 20-35 LPA · Bangalore (Hybrid). What salary and work location would suit you? | I’m looking for 22 LPA. The range works for me. I prefer on-site work. Could we discuss other arrangements? | 62 |
+| 3 | I’ll check what’s flexible first. When could you start, and would you be open to an interview? | My availability is 1 month notice. Let’s clarify the terms before booking a call. | 60 |
+
+```text
+Simulated interest = 0.4 × 76 + 0.3 × 62 + 0.3 × 60 = 67
+Combined score     = 0.6 × 79 + 0.4 × 67 = 74.20
+```
+
+## Tech Stack
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | React, Vite and CSS |
+| Backend | Python, FastAPI and Uvicorn |
+| Semantic matching | all-MiniLM-L6-v2, ONNX Runtime and NumPy |
+| Resume extraction | PyMuPDF, Tesseract OCR and python-docx |
+| Hosted accounts and storage | Supabase Auth, PostgreSQL and pgvector |
+| Local storage | SQLite |
+| Optional integrations | Groq for additional analysis and SMTP for approved email |
+| Deployment | Render |
+| Tests | Python unittest, FastAPI TestClient, Vitest and Testing Library |
+
+## Local Setup
+
+Install Python 3.12 and Node.js 24 with npm. Local accounts use SQLite. No cloud account or API key is required for the demo.
+
+### 1. Clone the repository
 
 ```bash
-cd ScoutLens-Pro
+git clone https://github.com/priyamde2005-creator/scoutlens-pro.git
+cd scoutlens-pro/ScoutLens-Pro
+```
+
+### 2. Build the frontend
+
+```bash
+cd frontend
+npm ci
+npm run build
+cd ..
+```
+
+### 3. Start the app
+
+**Windows** — Double-click `start.bat` inside `ScoutLens-Pro`. The launcher creates a virtual environment and installs Python dependencies on first use.
+
+**macOS or Linux**
+
+```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-(cd frontend && npm ci && npm run build)
 python launch.py
 ```
 
-Open [localhost](http://127.0.0.1:8000) and create a local account. The first scan may download the English OCR language pack. Check extracted text for errors, especially on blurry or multi-column scans.
+Open [the local app](http://127.0.0.1:8000) and create a local account. The first scan may download the English OCR language pack. See the [setup guide](./ScoutLens-Pro/README.md) for upload limits, hosted configuration and optional integrations.
 
-[Setup guide](./ScoutLens-Pro/README.md) · [Sample files](./ScoutLens-Pro/examples/) · [Live demo](https://scoutlens-pro-preview.onrender.com/)
+## Project Structure
 
-Built by [Priyam De](https://github.com/priyamde2005-creator).
+| Path | Responsibility |
+| --- | --- |
+| [backend/main.py](./ScoutLens-Pro/backend/main.py) | Authentication, job management, scoring, conversation simulation and outreach |
+| [backend/engine.py](./ScoutLens-Pro/backend/engine.py) | Document extraction, OCR, skills and embeddings |
+| [backend/candidates.json](./ScoutLens-Pro/backend/candidates.json) | 20 synthetic candidate profiles |
+| [backend/model](./ScoutLens-Pro/backend/model/) | Quantized MiniLM model, tokenizer and license |
+| [backend/schema.sql](./ScoutLens-Pro/backend/schema.sql) | Database tables |
+| [frontend](./ScoutLens-Pro/frontend/) | Recruiter workspace, job templates and API client |
+| [examples](./ScoutLens-Pro/examples/) | Sample inputs |
+| [tests](./ScoutLens-Pro/tests/) | API tests and UI test launcher |
+
+## Tests
+
+From `ScoutLens-Pro` with the virtual environment active, run the API tests and then the browser interface tests. The second command requires Bash and port 8197.
+
+```bash
+python -m unittest discover -v
+bash tests/ui.sh
+```
+
+The [API tests](./ScoutLens-Pro/tests/test_api.py) check account isolation, duplicate uploads, scoring and ranking. The [workflow test](./ScoutLens-Pro/frontend/workflow.test.jsx) checks six messages, shortlisting, comparison and blind review.
+
+## Team
+
+Built by **[Priyam De](https://github.com/priyamde2005-creator)** · [Original Catalyst project](https://github.com/priyamde2005-creator/catalyst-talent-agent) · [Open ScoutLens Pro](https://scoutlens-pro-preview.onrender.com/)
