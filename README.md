@@ -27,7 +27,7 @@ ScoutLens Pro helps recruiters compare resumes with a job description and see th
 3. Open **Meera Krishnan → Match**. Look for SQL, Excel and Python under **Resume evidence**. Check whether Tableau appears under **Skills to verify**.
 4. Bookmark two candidates and select **Compare**. Switch to **Meaning only** to see how the ranking changes when you remove the skill checklist.
 
-Use sample data for the demo. **Conversation** shows a simulated three-message exchange. It does not contact the sample candidates.
+Use sample data for the demo. **Conversation** shows three simulated rounds with six messages. It does not contact the sample candidates.
 
 ## How the ranking works
 
@@ -53,11 +53,17 @@ If a requirement or corresponding experience or degree is missing, the app omits
 
 ### Interest Score (0–100, simulated)
 
-1. The recruiter introduces the role and asks about a relevant skill.
-2. ScoutLens selects a fictional reply based on semantic alignment, availability and stated openness to work.
-3. The recruiter follows up or closes the conversation after a decline.
+Open **Conversation** to review six messages in three rounds. The local simulation uses MiniLM and scripted replies. It sends nothing to the candidate.
 
-MiniLM compares the scripted reply with contrasting examples of enthusiasm and engagement. Those two scores and availability contribute equally. Unknown availability gets 50 points. A decline limits enthusiasm and engagement and gives zero availability points.
+| Round | Weight | What the simulation uses |
+| --- | ---: | --- |
+| Role interest | 40% | Semantic alignment selects a fictional reply. MiniLM compares it with positive and negative examples. |
+| Pay and location | 30% | The average of salary compatibility and work preferences. The 20 demo profiles have fictional work preferences. An uploaded resume’s current address does not establish willingness to relocate. |
+| Availability and interview | 30% | The average of notice-period readiness and simulated willingness to interview. For uploaded resumes, interview willingness stays unknown. |
+
+Unknown details receive 50 points. A decline sets interest to zero and the remaining exchanges close the conversation. For example, round scores of 90, 85 and 80 give **85.5/100**.
+
+The separate email draft contains three questions for a real candidate. Review it before sending. Replies go to your inbox and do not update the simulation. Sample profiles cannot receive email. The optional Groq draft is unscored.
 
 ### Combined Score (final ranking)
 
