@@ -334,7 +334,7 @@ function Workspace({ config, exit, theme, light }) {
     [stage, filter] = useState("All stages"),
     [blind, B] = useState(false),
     [search, Q] = useState(""),
-    [semantic, S] = useState(false),
+    [ranking, S] = useState("combined"),
     [demos, D] = useState([]),
     [busy, W] = useState(true),
     [message, N] = useState(""),
@@ -362,7 +362,7 @@ function Workspace({ config, exit, theme, light }) {
       W(false);
     }
   }
-  async function load(next = id, q = search, mask = blind, sem = semantic) {
+  async function load(next = id, q = search, mask = blind, mode = ranking) {
     failed(false);
     try {
     if (!account.current && config.supabase) {
@@ -389,13 +389,14 @@ function Workspace({ config, exit, theme, light }) {
       ? await api("jobs/" + key + "/review", "POST", {
           query: q,
           blind: mask,
-          semantic: sem,
+          semantic: mode === "semantic",
+          match_only: mode === "match",
         })
       : null;
     R(r);
     Q(q);
     B(mask);
-    S(sem);
+    S(mode);
     } catch (e) {
       failed(true);
       throw e;
@@ -713,13 +714,15 @@ function Workspace({ config, exit, theme, light }) {
                       ))}
                     </select>
                     <select
-                      value={semantic ? "semantic" : "hybrid"}
+                      value={ranking}
                       aria-label="Rank by"
-                      onChange={() =>
-                        task(() => load(id, search, blind, !semantic))
-                      }
+                      onChange={(e) => {
+                        const mode = e.target.value;
+                        task(() => load(id, search, blind, mode));
+                      }}
                     >
-                      <option value="hybrid">Skills + meaning</option>
+                      <option value="combined">Combined · 60/40</option>
+                      <option value="match">Match only</option>
                       <option value="semantic">Meaning only</option>
                     </select>
                   </div>
@@ -737,6 +740,12 @@ function Workspace({ config, exit, theme, light }) {
                     </button>
                   </div>
                 </div>
+                <p className="my-2">
+                  {ranking === "combined"
+                    ? "60% match + 40% simulated interest. The simulation sends no messages. Use Match only for resume review."
+                    : ranking === "match" ? "Ranked by job fit alone. Simulated replies do not affect this order."
+                    : "Ranked by MiniLM semantic similarity alone."}
+                </p>
                 {search && (
                   <p>Reranked by “{search}” · All candidates remain visible.</p>
                 )}
@@ -747,7 +756,8 @@ function Workspace({ config, exit, theme, light }) {
                         <thead>
                           <tr>
                             <th>Candidate</th>
-                            <th>Match</th>
+                            <th>{ranking === "combined" ? "Combined" : ranking === "match" ? "Match" : "Meaning"}</th>
+                            {!chosen && <th>Match / Sim. interest</th>}
                             {!chosen && <th>Matched skills</th>}
                             <th>Stage</th>
                             <th>Save</th>
@@ -781,6 +791,7 @@ function Workspace({ config, exit, theme, light }) {
                                 <b>{c.score}%</b>
                                 <progress value={c.score} max="100" />
                               </td>
+                              {!chosen && <td>{c.match ?? c.score} / {c.interest ?? "—"}</td>}
                               {!chosen && (
                                 <td>
                                   <Tags items={c.yes.slice(0, 2)} />
@@ -844,7 +855,7 @@ function Workspace({ config, exit, theme, light }) {
                         action,
                         task,
                         load,
-                        semantic,
+                        ranking,
                       }}
                       close={() => C("")}
                     />
@@ -865,7 +876,7 @@ function Workspace({ config, exit, theme, light }) {
                   action,
                   task,
                   load,
-                  semantic,
+                  ranking,
                 }}
                 close={() => C("")}
               />
@@ -1017,7 +1028,7 @@ function Workspace({ config, exit, theme, light }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {[["Stage",c=>c.stage],["Skill coverage",c=>c.coverage==null?"—":c.coverage+"%"],["Semantic match",c=>c.semantic+"%"],["To verify",c=>c.no.join(", ")||"—"],["Interview",c=>c.meeting?new Date(c.meeting).toLocaleString():"Unscheduled"]].map(([label,value])=>
+                    {[["Match",c=>c.match],["Simulated interest",c=>c.interest],["Combined",c=>c.combined],["Stage",c=>c.stage],["Skill coverage",c=>c.coverage==null?"—":c.coverage+"%"],["Semantic match",c=>c.semantic+"%"],["To verify",c=>c.no.join(", ")||"—"],["Interview",c=>c.meeting?new Date(c.meeting).toLocaleString():"Unscheduled"]].map(([label,value])=>
                       <tr key={label}><td><b>{label}</b></td>{saved.map(c=><td key={c.id}>{value(c)}</td>)}</tr>)}
                     {result.skills.map((s) => (
                       <tr key={s}>
@@ -1057,7 +1068,7 @@ function Reports({ people, result, search }) {
       people.length+" candidates · "+people.filter(c=>c.saved).length+" shortlisted",
       "Review criteria — " + (search || result.skills.join(", ") || result.job.title),
       ...stages.map(s=>s+" · "+people.filter(c=>c.stage===s).length), "",
-      ...people.flatMap(c=>[c.name+" · "+c.score+"% · "+c.stage+(c.saved?" · Shortlisted":""),
+      ...people.flatMap(c=>[c.name+" · Match "+c.match+" · Simulated interest "+c.interest+" · Combined "+c.combined+" · "+c.stage+(c.saved?" · Shortlisted":""),
         "Found — "+(c.yes.join(", ")||"None"),"To verify — "+(c.no.join(", ")||"None"),
         "Interview — "+(c.meeting?new Date(c.meeting).toLocaleString():"Unscheduled"),""])];
     download("scoutlens-report.txt",lines.join("\n"));
@@ -1125,7 +1136,7 @@ function Detail({
   action,
   task,
   load,
-  semantic,
+  ranking,
 }) {
   const [tab, T] = useState("Match"),
     [ai, A] = useState(null),
@@ -1140,7 +1151,7 @@ function Detail({
     " position. Would you be open to a short call about the role?";
   const [draft, D] = useState(initial);
   const [guide, setGuide] = useState(null);
-  const messages = ai?.messages || [
+  const messages = c.messages || ai?.messages || [
     initial,
     c.available
       ? "Could you share more about the team and the interview process?" +
@@ -1224,22 +1235,31 @@ function Detail({
         <>
           <div className="line my-5">
             {[
-              ["Match", c.score],
-              ["Skills", c.coverage],
-              ["Meaning", c.semantic],
-            ].map(([k, v]) => (
-              <div key={k}>
-                <small>{k}</small>
-                <h2>{v == null ? "—" : v + "%"}</h2>
+              ["Match", c.match ?? c.score],
+              ["Sim. interest", c.interest],
+              ["Combined", c.combined],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <small>{label}</small>
+                <h2>{value ?? "—"}</h2>
               </div>
             ))}
           </div>
-          <p>
-            {semantic || c.coverage == null
-              ? "Ranked by MiniLM similarity."
-              : "65% skill coverage and 35% MiniLM similarity."}{" "}
-            A score is not a probability of success.
-          </p>
+          {c.combined != null && <>
+            <p>0.6 × {c.match} + 0.4 × {c.interest} = <strong>{c.combined}</strong> / 100</p>
+            <p>Ranked by {ranking === "semantic" ? "meaning" : ranking === "match" ? "match" : "combined score"}. Interest comes from a fictional reply. Verify interest directly before making decisions.</p>
+            <details className="my-4">
+              <summary>How these scores were calculated</summary>
+              <h3>Match</h3>
+              {Object.entries(c.match_parts).map(([key, value]) =>
+                <div key={key} className="line my-2"><span>{key}</span><b>{value ?? "Unscored"}</b></div>)}
+              <p>Skills 45% · Role and background 30% · Experience 15% · Education 10%. Unscored criteria are excluded.</p>
+              {c.preferred.length > 0 && <p>Preferred skills count half as much as required skills. Preferred skills include {c.preferred.join(", ")}.</p>}
+              <h3>Simulated interest</h3>
+              <p>{Object.entries(c.signals).map(([k,v])=>k+" "+v).join(" · ")}</p>
+              <p>Availability — {c.notice}. All three factors count equally.</p>
+            </details>
+          </>}
           <h3>Resume evidence</h3>
           {c.yes.map((s) => (
             <div key={s} className="item">
@@ -1275,12 +1295,19 @@ function Detail({
       {tab === "Conversation" && (
         <>
           <p>Three simulated messages · Neither sent nor received</p>
+          {c.signals && <div className="item">
+            <b>Simulated interest · {c.interest}/100</b>
+            <p>{Object.entries(c.signals).map(([k,v])=>k+" "+v).join(" · ")}</p>
+            <p>Availability — {c.notice}</p>
+          </div>}
           {messages.map((m, i) => (
             <div className={"bubble " + (i === 1 ? "reply" : "")} key={i}>
               <small>{i === 1 ? "Candidate · simulated" : "Recruiter"}</small>
               <div>{m}</div>
             </div>
           ))}
+          {ai?.messages && <details><summary>Alternative Groq draft · unscored</summary>
+            {ai.messages.map((m,i)=><p key={i}>{m}</p>)}</details>}
           <h3>Email draft</h3>
           <p>
             {c.demo
