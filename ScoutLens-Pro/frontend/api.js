@@ -147,6 +147,9 @@ export function csv(rows) {
         "Found",
         "Missing",
         "Interview",
+        "Answers recorded",
+        "Interview complete",
+        "Recruiter decision",
       ],
       ...rows.map((c) => [
         c.name,
@@ -160,6 +163,9 @@ export function csv(rows) {
         c.yes.join(", "),
         c.no.join(", "),
         c.meeting,
+        c.interview?.answered,
+        c.interview ? (c.interview.complete ? "Yes":"No") : "",
+        c.interview?.decision,
       ]),
     ]
       .map((row) => row.map(escape).join(","))
@@ -183,6 +189,12 @@ export function calendar(c, title) {
       "DTSTART:" + stamp(start),
       "DTEND:" + stamp(new Date(+start + 1800000)),
       "SUMMARY:Interview " + label,
+      ...(c.link ? ["URL:" + c.link.replace(/[\r\n]/g,"")] : []),
+      "BEGIN:VALARM",
+      "ACTION:DISPLAY",
+      "TRIGGER:-PT15M",
+      "DESCRIPTION:Interview reminder",
+      "END:VALARM",
       "END:VEVENT",
       "END:VCALENDAR",
       "",
