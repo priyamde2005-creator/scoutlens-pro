@@ -15,7 +15,7 @@
 ScoutLens Pro helps recruiters compare resumes with a job description and see the evidence behind each match.
 
 - **Read resumes** from PDFs, DOCX, TXT, CSV and image files. Tesseract OCR extracts text from English scans.
-- **Rank candidates** using skill coverage and MiniLM semantic similarity. Check the resume excerpts behind each match.
+- **Rank candidates** using a 60/40 combination of job fit and simulated interest. Check the resume excerpts behind each match.
 - **Compare shortlisted candidates** side by side, prepare interview questions and export interview dates to a calendar.
 
 ## Try the demo in two minutes
@@ -36,9 +36,34 @@ Use sample data for the demo. **Conversation** shows a simulated three-message e
 | Compare meaning | MiniLM converts the job and resume text into 384-dimensional vectors. Cosine similarity measures how closely they relate. |
 | Support review | Blind review hides identifying fields. Recruiters can compare profiles, save interview notes, download a calendar event and export a report. |
 
-The default score combines **65% skill coverage** and **35% semantic similarity**. For example, 80% coverage and 60% similarity give a score of **73/100**. Without a skill list the app uses similarity alone.
+## Scoring Logic
 
-I kept both components visible because a missing keyword can mean several things. Someone who lists Power BI may have dashboard experience even if their resume never mentions Tableau. The recruiter can ask about that gap. The score does not predict job performance.
+### Match Score (0–100)
+
+| Factor | Weight | What ScoutLens compares |
+| --- | ---: | --- |
+| Skills | 45% | Required skills count twice as much as skills on a Preferred line. |
+| Role and background | 30% | MiniLM compares resume text with the job title and description using cosine similarity. |
+| Experience | 15% | Stated years against the minimum in the job description, capped at full credit. |
+| Education | 10% | Recognized degree level against the requested qualification. |
+
+If a requirement or corresponding experience or degree is missing, the app omits that factor and redistributes its weight. A missing skill mention is a prompt to check the resume. The model does not verify credentials.
+
+### Interest Score (0–100, simulated)
+
+1. The recruiter introduces the role and asks about a relevant skill.
+2. ScoutLens selects a fictional reply based on semantic alignment, availability and stated openness to work.
+3. The recruiter follows up or closes the conversation after a decline.
+
+MiniLM compares the scripted reply with contrasting examples of enthusiasm and engagement. Those two scores and availability contribute equally. Unknown availability gets 50 points. A decline limits enthusiasm and engagement and gives zero availability points.
+
+### Combined Score (final ranking)
+
+```text
+Combined Score = 0.6 × Match Score + 0.4 × Interest Score
+```
+
+A match of 85 and simulated interest of 70 give **79/100**. The simulation sends no messages and cannot tell you how a real candidate feels. Use **Match only** for resume review or **Meaning only** for semantic search. Confirm interest directly with the candidate.
 
 ## Engineering highlights
 
