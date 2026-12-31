@@ -30,7 +30,18 @@ Use sample data for the demo. For real resume review, choose **Match only** and 
 3. **Explain each match.** Compare skills, experience, education and role similarity. Open the supporting text to check whether a skill was used in context.
 4. **Simulate an exchange.** Explore how a candidate might respond to the role, compensation, work arrangement and interview timing.
 5. **Review a shortlist.** Search by meaning, compare profiles side by side, use blind review and export the current results as CSV.
-6. **Prepare for interviews.** Review three role-specific questions, save notes, schedule an interview and download a calendar event.
+6. **Prepare for interviews.** Use a 13-question interview workspace, request follow-ups, schedule a meeting and download a private PDF.
+
+## Interview workspace
+
+Open **Reports → Interview reports**. Find a candidate, then select **Start** or **Review**. You can also open a candidate’s **Interview** tab and choose **Open interview**.
+
+1. **Questions** shows the resume beside 13 prompts across projects, technical knowledge, problem solving, behaviour and skills to verify. Expand the answer guide to see what to listen for. Record the candidate’s answer and select **Suggest follow-up**. MiniLM retrieves a relevant prompt from a local question bank.
+2. **Schedule** saves a 30-minute slot and an optional meeting link. Download an iCalendar file with a 15-minute reminder. Review invitations, rescheduling notices and cancellations before sending. Send a cancellation before removing a slot. Samples cannot receive mail.
+3. **Feedback** lets the recruiter record five optional ratings, private notes and a decision. **Save and summarize answers** shows up to three excerpts selected for relevance to the job. The recruiter decides how to interpret them.
+4. **Save & close** pauses the timer and stores the current question, answers and feedback. Reopen the same candidate to continue. **Mark complete** updates the Reports status. There is one saved session per candidate per job.
+
+Filter reports by status, export CSV or download an individual PDF. PDFs include private notes and answers. Blind review hides interview records. Interview feedback never changes the 60/40 ranking.
 
 ## Architecture
 
