@@ -77,7 +77,7 @@ class Workflow(unittest.TestCase):
                 ranked = review(**mode)
                 self.assertEqual([x["score"] for x in ranked], sorted((x[key] for x in ranked), reverse=True))
                 for x in ranked:
-                    self.assertEqual(len(x["messages"]), 3)
+                    self.assertEqual(len(x["messages"]), 6)
                     self.assertAlmostEqual(x["combined"], 0.6*x["match"] + 0.4*x["interest"])
             self.assertIn("SQL", rows[0]["yes"])
             blind = review(blind=True)
@@ -112,7 +112,7 @@ class Workflow(unittest.TestCase):
                     summary="Evidence",
                     skills=["SQL"],
                     questions=["a", "b", "c"],
-                    messages=["one", "two", "three"],
+                    messages=["one", "two", "three", "four", "five", "six"],
                 )
                 post.return_value.json.return_value = {
                     "usage": {"prompt_tokens": 100, "completion_tokens": 50},
@@ -189,16 +189,42 @@ class TestRanking(unittest.TestCase):
         self.assertEqual(y['match_parts']['Skills'],33)
         self.assertIsNone(y['match_parts']['Education'])
         self.assertIsNone(y['match_parts']['Experience'])
-        self.assertEqual(y['signals']['Availability'],50)
+        self.assertEqual(y['signals']['Pay & location'],50)
 
     def test_simulation(self):
         x=self.evaluate("SQL",{"open_to_work":False})
         y=self.evaluate("SQL",{"availability":"Immediate","open_to_work":True})
         self.assertLess(x['interest'],y['interest'])
-        self.assertEqual(len(x['messages']),3)
+        self.assertEqual(len(x['messages']),6)
         self.assertIn('not considering',x['messages'][1])
-        self.assertEqual(y['signals']['Availability'],100)
+        self.assertEqual(y['notice'],'Immediate')
+        self.assertEqual(x['interest'],0)
         self.assertEqual(self.evaluate("SQL",blind=True)['messages'],[])
+
+    def test_rounds(self):
+        job=dict(title="Analyst",jd="Salary: 15–20 LPA\nLocation: Bangalore (Hybrid)")
+        a=assess("SQL",["SQL"],0.75)
+        for salary, expected in [("18 LPA",75),("25 LPA",25)]:
+            x=rank_profile(job,"",["SQL"],"SQL",dict(expected_salary=salary,availability="1 month notice"),a,False)
+            self.assertEqual(x["signals"]["Pay & location"],expected)
+            self.assertEqual(len(x["messages"]),6)
+            self.assertTrue(all(m.endswith("?") for m in x["messages"][::2]))
+            self.assertIn(salary,x["messages"][3])
+            self.assertIn("1 month",x["messages"][5])
+            r,s,t=x["signals"].values()
+            self.assertAlmostEqual(x["interest"],.4*r+.3*s+.3*t)
+        x=self.evaluate("SQL")
+        self.assertEqual(list(x["signals"].values())[1:],[50,50])
+        self.assertNotIn("LPA",x["messages"][3])
+
+    def test_demo_preferences(self):
+        a=assess("SQL",["SQL"],0.75)
+        job=dict(title="Analyst",jd="Location: Remote")
+        remote=rank_profile(job,"",["SQL"],"SQL",DEMO[1],a,False)
+        hybrid=rank_profile(job,"",["SQL"],"SQL",DEMO[0],a,False)
+        self.assertIn("remote work",remote["messages"][3])
+        self.assertGreater(remote["signals"]["Pay & location"],hybrid["signals"]["Pay & location"])
+        self.assertIn("clarify",hybrid["messages"][5])
 
     def test_pool(self):
         scores=set()
