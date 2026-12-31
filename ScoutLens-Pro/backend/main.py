@@ -545,6 +545,14 @@ def review(jid: str, body: Query, user=Depends(owner)):
             ).fetchall()
         else:
             people = sql(con, "SELECT * FROM candidates WHERE job=?", (jid,)).fetchall()
+        progress = {}
+        if not body.blind:
+            for item in sql(con, "SELECT candidate_id,payload FROM interviews JOIN candidates ON candidates.id=interviews.candidate_id WHERE candidates.job=?", (jid,)):
+                record = json.loads(item["payload"])
+                progress[item["candidate_id"]] = dict(
+                    answered=sum(bool(v.strip()) for v in record["answers"]),
+                    complete=record["complete"], link=record["link"],
+                    decision=record["decision"], elapsed=record["elapsed"])
         usage = dict(
             sql(
                 con,
@@ -581,6 +589,7 @@ def review(jid: str, body: Query, user=Depends(owner)):
                 stage=c["stage"],
                 saved=bool(c["saved"]),
                 meeting=c["meeting"],
+                interview=progress.get(c["id"]),
                 demo=bool(d),
                 notes="" if body.blind else c["notes"],
                 resume="" if body.blind else c["resume"],
@@ -831,7 +840,7 @@ def interview_report(jid:str,cid:str,user=Depends(owner)):
         job,c=jobrow(con,user,jid),profile(con,user,jid,cid)
         data=read_session(con,c)
     if not data["version"]:
-        fail("Save the interview before downloading")
+        data["guide"]=question_set(job,c)
     def safe(value):
         return escape(str(value)).replace("\n","<br/>")
     text=clean(c["resume"],c["name"])
@@ -842,6 +851,7 @@ def interview_report(jid:str,cid:str,user=Depends(owner)):
     html=f"""<small>SCOUTLENS PRO &nbsp; / &nbsp; PRIVATE INTERVIEW REPORT</small>
     <h1>{safe(c['name'])}</h1><h2>{safe(job['title'])}</h2>
     <p>{safe(data['meeting'] or 'Unscheduled')} &nbsp; | &nbsp; {data['elapsed']//60} min &nbsp; | &nbsp; {answered}/13 answered</p>
+    <p>{'Completed' if data['complete'] else 'In progress' if answered else 'No answers yet'}</p>
     <h2>Recruiter feedback</h2><p>Decision &mdash; {safe(data['decision'])}</p>"""
     html+="<p>"+" &nbsp; / &nbsp; ".join(f"{k} &nbsp; {v or 'Unrated'}" for k,v in zip(RUBRIC,data["ratings"]))+"</p>"
     html+="<p>"+safe(data["notes"] or "No private notes recorded.")+"</p>"
