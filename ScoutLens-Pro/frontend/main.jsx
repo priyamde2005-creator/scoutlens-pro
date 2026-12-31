@@ -650,7 +650,7 @@ function Workspace({ config, exit, theme, light }) {
               </div>
             </div>
             {view === "Reports" ? (
-              <Reports people={people} result={result} search={search} />
+              <Reports key={id} people={people} result={result} search={search} {...{action,load,job,config,blind,task}} />
             ) : view === "Interviews" ? (
               <section>
                 {people
@@ -662,7 +662,7 @@ function Workspace({ config, exit, theme, light }) {
                         {c.name}
                       </button>
                       <span>{date(c.meeting)}</span>
-                      <button onClick={() => calendar(c, job.title)}>
+                      <button onClick={() => calendar({...c,link:c.interview?.link}, job.title)}>
                         Calendar file
                       </button>
                     </div>
@@ -844,7 +844,7 @@ function Workspace({ config, exit, theme, light }) {
                   </div>
                   {chosen && (
                     <Detail
-                      key={chosen.id + search}
+                      key={chosen.id + search + blind}
                       {...{
                         c: chosen,
                         blind,
@@ -865,7 +865,7 @@ function Workspace({ config, exit, theme, light }) {
             )}
             {view === "Interviews" && chosen && (
               <Detail
-                key={chosen.id}
+                key={chosen.id + String(blind)}
                 c={chosen}
                 {...{
                   blind,
@@ -1061,24 +1061,202 @@ function Tags({ items }) {
     </>
   );
 }
-function Reports({ people, result, search }) {
+function interviewStatus(c) {
+  if (c.interview?.complete) return "Completed";
+  if (c.interview?.answered || c.interview?.elapsed) return "In progress";
+  if (c.meeting) return "Scheduled";
+  return c.interview ? "Draft" : "Not started";
+}
+async function fetchPDF(action, c) {
+  const { pdf } = await action("people/" + c.id + "/interview/report", "GET");
+  download(
+    "ScoutLens-" + c.name.replace(/[^a-z0-9_-]/gi, "-") + "-interview.pdf",
+    Uint8Array.from(atob(pdf), (v) => v.charCodeAt(0)),
+    "application/pdf",
+  );
+}
+function InterviewReports({ people, action, load, job, config, blind, task }) {
+  const [filter, setFilter] = useState("All"),
+    [query, setQuery] = useState(""),
+    [selected, open] = useState(null);
+  const selectedCandidate = people.find((c) => c.id === selected);
+  const rows = people.filter(
+    (c) =>
+      (filter === "All" || interviewStatus(c) === filter) &&
+      c.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  return (
+    <section style={{ gridColumn: "1 / -1", minWidth: 0 }}>
+      <div className="line">
+        <h2>Interview reports</h2>
+        <button onClick={() => task(() => load())}>Refresh reports</button>
+      </div>
+      {blind ? (
+        <p>
+          Turn off blind review to see interview answers and download private
+          reports.
+        </p>
+      ) : (
+        <>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit,minmax(128px,1fr))",
+              gap: 12,
+              margin: "16px 0",
+            }}
+          >
+            {[
+              "All",
+              "Not started",
+              "Scheduled",
+              "In progress",
+              "Completed",
+              "Draft",
+            ].map((label) => (
+              <button
+                key={label}
+                aria-pressed={filter === label}
+                onClick={() => setFilter(label)}
+                style={{
+                  display: "block",
+                  textAlign: "left",
+                  background: filter === label ? "var(--wash)" : "var(--soft)",
+                  borderColor: filter === label ? "var(--teal)" : "transparent",
+                }}
+              >
+                <small>{label === "All" ? "Candidates" : label}</small>
+                <div style={{ fontSize: 22, fontWeight: 600 }}>
+                  {label === "All"
+                    ? people.length
+                    : people.filter((c) => interviewStatus(c) === label).length}
+                </div>
+              </button>
+            ))}
+          </div>
+          <div className="line">
+            <input
+              type="search"
+              aria-label="Find an interview report"
+              placeholder="Search by candidate"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <small>{rows.length} results · PDFs include private feedback</small>
+          </div>
+          <div style={{ maxHeight: 345, overflow: "auto", marginTop: 12 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Candidate</th>
+                  <th>Interview</th>
+                  <th>Answered</th>
+                  <th>Decision</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((c) => (
+                  <tr key={c.id}>
+                    <td>
+                      <b>{c.name}</b>
+                      <div>
+                        <small>{date(c.meeting)}</small>
+                      </div>
+                    </td>
+                    <td>{interviewStatus(c)}</td>
+                    <td>{c.interview?.answered || 0} / 13</td>
+                    <td>{c.interview?.decision || "Pending"}</td>
+                    <td>
+                      <div className="buttons">
+                        <button onClick={() => open(c.id)}>
+                          {c.interview ? "Review" : "Start"}
+                        </button>
+                        <button
+                          aria-label={"Download PDF for " + c.name}
+                          onClick={() => task(() => fetchPDF(action, c))}
+                        >
+                          <Download />
+                          PDF
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!rows.length && <p>No interviews match this view.</p>}
+          </div>
+          {selectedCandidate && (
+            <InterviewDesk
+              c={selectedCandidate}
+              {...{ job, config, action, load }}
+              initialTab={
+                selectedCandidate.interview ? "Feedback" : "Questions"
+              }
+              close={() => open(null)}
+            />
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function Reports({ people, result, search, ...workspace }) {
   const u = result.usage;
   function report() {
-    const lines = [result.job.title, "ScoutLens recruiter report · " + new Date().toLocaleDateString(),
-      people.length+" candidates · "+people.filter(c=>c.saved).length+" shortlisted",
-      "Review criteria — " + (search || result.skills.join(", ") || result.job.title),
-      ...stages.map(s=>s+" · "+people.filter(c=>c.stage===s).length), "",
-      ...people.flatMap(c=>[c.name+" · Match "+c.match+" · Simulated interest "+c.interest+" · Combined "+c.combined+" · "+c.stage+(c.saved?" · Shortlisted":""),
-        "Found — "+(c.yes.join(", ")||"None"),"To verify — "+(c.no.join(", ")||"None"),
-        "Interview — "+(c.meeting?new Date(c.meeting).toLocaleString():"Unscheduled"),""])];
-    download("scoutlens-report.txt",lines.join("\n"));
+    const lines = [
+      result.job.title,
+      "ScoutLens recruiter report · " + new Date().toLocaleDateString(),
+      people.length +
+        " candidates · " +
+        people.filter((c) => c.saved).length +
+        " shortlisted",
+      "Review criteria — " +
+        (search || result.skills.join(", ") || result.job.title),
+      ...stages.map(
+        (s) => s + " · " + people.filter((c) => c.stage === s).length,
+      ),
+      "",
+      ...people.flatMap((c) => [
+        c.name +
+          " · Match " +
+          c.match +
+          " · Simulated interest " +
+          c.interest +
+          " · Combined " +
+          c.combined +
+          " · " +
+          c.stage +
+          (c.saved ? " · Shortlisted" : ""),
+        "Found — " + (c.yes.join(", ") || "None"),
+        "To verify — " + (c.no.join(", ") || "None"),
+        "Interview — " +
+          (c.meeting ? new Date(c.meeting).toLocaleString() : "Unscheduled"),
+        c.interview
+          ? interviewStatus(c) +
+            " · " +
+            c.interview.answered +
+            "/13 answered · " +
+            c.interview.decision
+          : "",
+        "",
+      ]),
+    ];
+    download("scoutlens-report.txt", lines.join("\n"));
   }
   return (
     <div className="reports">
+      <InterviewReports people={people} {...workspace} />
       <section>
         <h2>Hiring pipeline</h2>
-        <div className="buttons my-4"><button onClick={report}>Download report</button>
-        <button disabled={!people.length} onClick={()=>csv(people)}>Export CSV</button></div>
+        <div className="buttons my-4">
+          <button onClick={report}>Download report</button>
+          <button disabled={!people.length} onClick={() => csv(people)}>
+            Export CSV
+          </button>
+        </div>
         {stages.map((s) => {
           const n = people.filter((p) => p.stage === s).length;
           return (
@@ -1125,6 +1303,613 @@ function Reports({ people, result, search }) {
     </div>
   );
 }
+const dimensions = [
+  "Technical knowledge",
+  "Problem solving",
+  "Project understanding",
+  "Communication",
+  "Role-specific knowledge",
+];
+function InterviewDesk({ c, job, action, config, close, load, initialTab }) {
+  const [doc, setDoc] = useState(null),
+    [section, show] = useState(initialTab),
+    [error, fail] = useState(""),
+    [dirty, change] = useState(false),
+    [busy, lock] = useState(false),
+    [running, run] = useState(false),
+    [now, tick] = useState(Date.now()),
+    [status, note] = useState(""),
+    [summary, highlights] = useState(null),
+    [invite, preview] = useState(""),
+    [kind, setKind] = useState("Invitation");
+  const base = "people/" + c.id + "/",
+    path = base + "interview";
+  const started = useRef(0),
+    dialog = useRef(null);
+  useEffect(() => {
+    let alive = true;
+    dialog.current.showModal();
+    action(path, "GET")
+      .then((data) => {
+        if (alive) setDoc(data);
+      })
+      .catch((e) => {
+        if (alive) fail(e.message);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => tick(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [running]);
+  useEffect(() => {
+    if (!dirty && !running) return;
+    const warn = (e) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, running]);
+  const elapsed = (at = Date.now()) =>
+    (doc?.elapsed || 0) +
+    (running ? Math.floor((at - started.current) / 1000) : 0);
+  const seconds = Math.max(0, elapsed(now));
+  const edit = (patch) => {
+    setDoc((d) => ({ ...d, ...patch }));
+    change(true);
+    note("");
+    highlights(null);
+    if ("meeting" in patch || "link" in patch) preview("");
+  };
+  const listEdit = (key, i, value) =>
+    edit({ [key]: doc[key].map((v, n) => (n === i ? value : v)) });
+  const toggle = () => {
+    if (running) {
+      edit({ elapsed: elapsed() });
+      run(false);
+    } else {
+      started.current = Date.now();
+      tick(started.current);
+      run(true);
+      note("");
+    }
+  };
+  const dismiss = () => {
+    if (
+      !busy &&
+      (!(dirty || running) ||
+        confirm("Discard unsaved edits and timer progress?"))
+    )
+      close();
+  };
+  const execute = async (fn) => {
+    if (busy) return;
+    lock(true);
+    fail("");
+    note("");
+    try {
+      await fn();
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      lock(false);
+    }
+  };
+  async function save(extra = {}) {
+    const record = { ...doc, ...extra, elapsed: elapsed() };
+    if (running) {
+      run(false);
+      edit({ elapsed: record.elapsed });
+    }
+    const result = await action(path, "PUT", record);
+    setDoc({ ...record, version: result.version });
+    change(false);
+    note("Interview saved");
+    highlights(null);
+    await load();
+    return record;
+  }
+  const follow = () =>
+    execute(async () => {
+      const result = await action(base + "follow-up", "POST", {
+        question: q.question,
+        answer: doc.answers[i],
+      });
+      listEdit("probes", i, result.question);
+    });
+  const report = () =>
+    execute(async () => {
+      if (dirty || running || !doc.version) await save();
+      await fetchPDF(action, c);
+    });
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const slot = doc?.meeting
+    ? new Date(doc.meeting).toLocaleString([], {
+        dateStyle: "full",
+        timeStyle: "short",
+      }) +
+      " (" +
+      timeZone +
+      ")"
+    : "";
+  const subject = "Interview " + kind.toLowerCase() + " · " + job.title;
+  function prepare() {
+    const body =
+      kind === "Cancellation"
+        ? "We need to cancel the interview for " +
+          job.title +
+          " scheduled for " +
+          slot +
+          ". Please disregard the previous invitation."
+        : "We’d like to " +
+          (kind === "Reschedule" ? "reschedule" : "schedule") +
+          " a 30-minute interview for the " +
+          job.title +
+          " position.\n\n" +
+          slot +
+          (doc.link ? "\nJoin here: " + doc.link : "") +
+          "\n\nPlease reply to confirm or suggest another time.";
+    preview("Hi " + c.name.split(" ")[0] + ",\n\n" + body + "\n\nThank you.");
+  }
+  const sendInvite = () =>
+    execute(async () => {
+      if (
+        c.demo ||
+        !c.email ||
+        !invite.trim() ||
+        !confirm(
+          "Send this invitation to " +
+            c.email +
+            "?\n\n" +
+            subject +
+            "\n\n" +
+            invite,
+        )
+      )
+        return;
+      if (config.mail) {
+        await action(base + "email", "POST", {
+          approved: true,
+          to: c.email,
+          subject,
+          message: invite,
+        });
+        note("Accepted by the mail server.");
+        preview("");
+      } else
+        window.location.href =
+          "mailto:" +
+          encodeURIComponent(c.email) +
+          "?subject=" +
+          encodeURIComponent(subject) +
+          "&body=" +
+          encodeURIComponent(invite);
+    });
+  const i = doc?.index,
+    q = doc?.guide?.[i],
+    count = doc?.answers.filter((v) => v.trim()).length;
+  return (
+    <dialog
+      aria-label="Interview workspace"
+      className="wide hiring"
+      ref={dialog}
+      onCancel={(e) => {
+        e.preventDefault();
+        dismiss();
+      }}
+    >
+      <style>
+        {
+          ".hiring{width:min(1050px,96vw);max-height:94dvh;background:var(--paper)}.hiring h2,.hiring h3{margin:0}.hiring small{color:var(--muted)}.hiring .deskBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,32%);gap:22px;margin-top:18px}.hiring aside{background:var(--soft);border-radius:10px;padding:16px;position:static;display:block;width:auto;height:auto;overflow:auto;max-height:54vh}.hiring aside pre{white-space:pre-wrap;font:inherit;line-height:1.65}.hiring fieldset{min-width:0;border:0;padding:0}.hiring .step{color:var(--teal);font-weight:600}.hiring label{margin:12px 0}.hiring .foot{position:sticky;bottom:-22px;background:var(--paper);border-top:1px solid var(--line);padding:14px 0;margin-top:16px}.hiring .pick{background:var(--wash);color:var(--teal)}.hiring progress{accent-color:var(--teal);width:100%;height:6px}.hiring .rubric{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}.hiring .rubric label{margin:0}.hiring .clock{font-variant-numeric:tabular-nums}.hiring summary{cursor:pointer}.hiring .prompt{font-size:18px;line-height:1.4;margin:12px 0}.hiring .rowgap{margin-top:16px}@media(max-width:720px){.hiring .deskBody{display:block}.hiring aside{margin-top:15px;max-height:230px}.hiring{padding:14px}.hiring .foot{bottom:-14px}}"
+        }
+      </style>
+      <div className="line">
+        <div>
+          <small>{job.title} · Interview</small>
+          <h2>{c.name}</h2>
+        </div>
+        {doc && (
+          <div className="buttons">
+            <b className="clock">
+              {String(Math.floor(seconds / 60)).padStart(2, "0")}:
+              {String(seconds % 60).padStart(2, "0")}
+            </b>
+            <button disabled={busy} onClick={toggle}>
+              {running ? "Pause" : seconds ? "Resume timer" : "Start timer"}
+            </button>
+          </div>
+        )}
+        <button disabled={busy} aria-label="Close interview" onClick={dismiss}>
+          <X />
+        </button>
+      </div>
+      {!doc && !error && <p>Preparing interview guide…</p>}
+      {doc && (
+        <fieldset disabled={busy}>
+          <div className="buttons">
+            {["Questions", "Schedule", "Feedback"].map((s) => (
+              <button
+                key={s}
+                aria-pressed={section === s}
+                className={section === s ? "pick" : ""}
+                onClick={() => show(s)}
+              >
+                {s}
+              </button>
+            ))}
+            <small>
+              {count} of 13 answered{doc.complete ? " · Completed" : ""}
+            </small>
+          </div>
+          <progress value={count} max="13" aria-label="Answered questions" />
+          {section === "Questions" && (
+            <div className="deskBody">
+              <div>
+                <div className="line">
+                  <span className="step">
+                    {q.category} · {q.difficulty}
+                  </span>
+                  <select
+                    aria-label="Question number"
+                    value={i}
+                    onChange={(e) => edit({ index: Number(e.target.value) })}
+                  >
+                    {doc.guide.map((r, n) => (
+                      <option value={n} key={n}>
+                        {doc.answers[n].trim() ? "✓ " : ""}Question {n + 1} / 13
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <h3 className="prompt">{q.question}</h3>
+                <details key={i}>
+                  <summary>Answer guide and suggested follow-up</summary>
+                  <p>{q.expected}</p>
+                  <p>{q.probe}</p>
+                </details>
+                <label>
+                  Candidate answer
+                  <textarea
+                    rows="5"
+                    maxLength={4000}
+                    value={doc.answers[i]}
+                    placeholder="Record the response in the candidate’s own words…"
+                    onChange={(e) => listEdit("answers", i, e.target.value)}
+                  />
+                </label>
+                <button disabled={!doc.answers[i].trim()} onClick={follow}>
+                  Suggest follow-up
+                </button>
+                {doc.probes[i] && (
+                  <div className="note rowgap">
+                    <small>MiniLM suggestion</small>
+                    <p>{doc.probes[i]}</p>
+                    <button onClick={() => listEdit("probes", i, "")}>
+                      Remove suggestion
+                    </button>
+                  </div>
+                )}
+                <div className="line rowgap">
+                  <button disabled={!i} onClick={() => edit({ index: i - 1 })}>
+                    Previous
+                  </button>
+                  <button
+                    className="primary"
+                    onClick={() =>
+                      i === 12 ? show("Feedback") : edit({ index: i + 1 })
+                    }
+                  >
+                    {i === 12 ? "Review feedback" : "Next question"}
+                  </button>
+                </div>
+              </div>
+              <aside>
+                <details open>
+                  <summary>Resume · {c.name}</summary>
+                  <pre>{c.resume}</pre>
+                </details>
+                <details>
+                  <summary>Role requirements</summary>
+                  <pre>{job.jd}</pre>
+                </details>
+              </aside>
+            </div>
+          )}
+          {section === "Schedule" && (
+            <div className="deskBody">
+              <div>
+                <h3>Interview time</h3>
+                <label>
+                  Start · 30 minutes · {timeZone}
+                  <input
+                    type="datetime-local"
+                    value={local(doc.meeting)}
+                    onChange={(e) =>
+                      edit({
+                        meeting: e.target.value
+                          ? new Date(e.target.value).toISOString()
+                          : "",
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  Meeting link (optional)
+                  <input
+                    type="url"
+                    maxLength={500}
+                    placeholder="https://meet.google.com/…"
+                    value={doc.link}
+                    onChange={(e) => edit({ link: e.target.value.trim() })}
+                  />
+                </label>
+                <div className="buttons">
+                  <button
+                    className="primary"
+                    disabled={!doc.meeting}
+                    onClick={() => execute(() => save())}
+                  >
+                    {c.meeting ? "Update time and link" : "Save interview"}
+                  </button>
+                  {c.meeting && (
+                    <button
+                      onClick={() => {
+                        if (
+                          confirm(
+                            "Remove the scheduled time? This will not send an email.",
+                          )
+                        )
+                          execute(async () => {
+                            await save({ meeting: "", link: "" });
+                            preview("");
+                          });
+                      }}
+                    >
+                      Unschedule
+                    </button>
+                  )}
+                  {doc.meeting && !dirty && (
+                    <button
+                      onClick={() =>
+                        calendar(
+                          { ...c, meeting: doc.meeting, link: doc.link },
+                          job.title,
+                        )
+                      }
+                    >
+                      Download .ics
+                    </button>
+                  )}
+                </div>
+                <p>
+                  Save a time before preparing an invitation. For cancellations,
+                  notify the candidate before unscheduling.
+                </p>
+                {doc.meeting && !busy && !dirty && (
+                  <>
+                    <label>
+                      Email type
+                      <select
+                        value={kind}
+                        onChange={(e) => {
+                          setKind(e.target.value);
+                          preview("");
+                        }}
+                      >
+                        {["Invitation", "Reschedule", "Cancellation"].map(
+                          (s) => (
+                            <option key={s}>{s}</option>
+                          ),
+                        )}
+                      </select>
+                    </label>
+                    <button onClick={prepare}>Preview invitation</button>
+                    {invite !== "" && (
+                      <>
+                        <label>
+                          {subject}
+                          <textarea
+                            rows="8"
+                            maxLength={5000}
+                            value={invite}
+                            onChange={(e) => preview(e.target.value)}
+                          />
+                        </label>
+                        <button
+                          disabled={c.demo || !c.email || !invite.trim()}
+                          onClick={sendInvite}
+                        >
+                          {config.mail
+                            ? "Approve and send invitation"
+                            : "Open invitation in mail app"}
+                        </button>
+                      </>
+                    )}
+                  </>
+                )}
+              </div>
+              <aside>
+                <h3>{slot ? "Meeting details" : "No meeting selected"}</h3>
+                <p>{slot}</p>
+                <p>{doc.link}</p>
+                <p>
+                  {c.demo
+                    ? "Sample candidate · Sending disabled"
+                    : c.email || "No email address found"}
+                </p>
+                <p>
+                  Only the reviewed message is shared. Your notes and ratings
+                  stay private.
+                </p>
+              </aside>
+            </div>
+          )}
+          {section === "Feedback" && (
+            <>
+              <div className="line rowgap">
+                <h3>Recruiter assessment</h3>
+                <small>Separate from ranking</small>
+              </div>
+              <p>
+                Record your own ratings from 1 to 5. Leave any area you did not
+                assess unrated.
+              </p>
+              <div className="rubric">
+                {dimensions.map((d, n) => (
+                  <label key={d}>
+                    {d}
+                    <select
+                      value={doc.ratings[n]}
+                      onChange={(e) =>
+                        listEdit("ratings", n, Number(e.target.value))
+                      }
+                    >
+                      {[0, 1, 2, 3, 4, 5].map((r) => (
+                        <option value={r} key={r}>
+                          {r ? r + " / 5" : "Unrated"}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+              <label>
+                Private notes
+                <textarea
+                  rows="4"
+                  maxLength={3000}
+                  value={doc.notes}
+                  onChange={(e) => edit({ notes: e.target.value })}
+                />
+              </label>
+              <label>
+                Recruiter decision
+                <select
+                  value={doc.decision}
+                  onChange={(e) => edit({ decision: e.target.value })}
+                >
+                  {[
+                    "Pending",
+                    "Next round",
+                    "Hold",
+                    "Offer",
+                    "Do not proceed",
+                  ].map((d) => (
+                    <option key={d}>{d}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="buttons">
+                <button
+                  disabled={!count}
+                  onClick={() =>
+                    execute(async () => {
+                      if (dirty || running || !doc.version) await save();
+                      highlights(
+                        (await action(path + "/summary", "GET")).highlights,
+                      );
+                    })
+                  }
+                >
+                  Save and summarize answers
+                </button>
+                <button
+                  onClick={() =>
+                    execute(() => save({ complete: !doc.complete }))
+                  }
+                >
+                  {doc.complete ? "Reopen interview" : "Mark complete"}
+                </button>
+              </div>
+              {summary && (
+                <>
+                  <h3 className="rowgap">Answer highlights</h3>
+                  <small>
+                    Excerpts selected by MiniLM for relevance to this job
+                  </small>
+                  {summary.map((h) => (
+                    <p key={h.number}>
+                      Q{h.number} · {h.excerpt}
+                    </p>
+                  ))}
+                </>
+              )}
+              {count < 13 && (
+                <details className="rowgap">
+                  <summary>{13 - count} unanswered questions</summary>
+                  {doc.guide.map(
+                    (g, n) =>
+                      !doc.answers[n].trim() && (
+                        <p key={n}>
+                          <button
+                            onClick={() => {
+                              edit({ index: n });
+                              show("Questions");
+                            }}
+                          >
+                            Q{n + 1}
+                          </button>{" "}
+                          {g.question}
+                        </p>
+                      ),
+                  )}
+                </details>
+              )}
+              <p>
+                The PDF includes private feedback and candidate answers. Keep it
+                within your hiring team.
+              </p>
+            </>
+          )}
+        </fieldset>
+      )}
+      <div className="foot">
+        {error && <div role="alert">{error}</div>}
+        {doc && (
+          <div className="line">
+            <small role="status">
+              {busy
+                ? "Working…"
+                : status ||
+                  (dirty || running
+                    ? "Unsaved changes"
+                    : doc.version
+                      ? "Saved interview"
+                      : "New interview")}
+            </small>
+            <div className="buttons">
+              <button disabled={busy} onClick={report}>
+                {dirty || running ? "Save & download PDF" : "Download PDF"}
+              </button>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  execute(async () => {
+                    await save();
+                    close();
+                  })
+                }
+              >
+                Save &amp; close
+              </button>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => execute(() => save())}
+              >
+                {running ? "Pause and save" : "Save progress"}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </dialog>
+  );
+}
 function Detail({
   c,
   job,
@@ -1140,8 +1925,7 @@ function Detail({
 }) {
   const [tab, T] = useState("Match"),
     [ai, A] = useState(null),
-    [notes, N] = useState(c.notes),
-    [when, W] = useState(local(c.meeting)),
+    [desk, openDesk] = useState(null),
     [subject, S] = useState(job.title + " opportunity");
   const initial = [
     "Hi " + c.name.split(" ")[0] + ",",
@@ -1340,83 +2124,27 @@ function Detail({
           </div>
         </>
       )}
-      {tab === "Interview" && (
-        <>
-          <h3>{guide ? "MiniLM interview guide" : ai ? "Groq questions" : "Suggested questions"}</h3>
+      {tab === "Interview" && <>
+        <h3>Interview workspace</h3>
+        <p>{c.meeting?date(c.meeting)+" · 30 min":"No interview scheduled"}</p>
+        {!blind&&<>
           <div className="buttons">
-            <button onClick={()=>task(async()=>setGuide((await action(path+"questions","GET")).questions))}>Build interview guide</button>
-            {config.groq && !blind && <button onClick={()=>{setGuide(null);generate()}}>Generate with Groq</button>}
-            <button onClick={()=>download("interview-guide.txt",[job.title,c.name,...(guide||ai?.questions||c.questions)].join("\n\n"))}>Download questions</button>
+            <button className="primary" onClick={()=>openDesk("Questions")}>Open interview</button>
+            <button onClick={()=>openDesk("Schedule")}>Schedule interview</button>
+            <button onClick={()=>openDesk("Feedback")}>Feedback &amp; PDF</button>
           </div>
-          {guide && <p>MiniLM selects relevant skills for five structured prompts. Resume text stays on the ScoutLens server.</p>}
-          {(guide || ai?.questions || c.questions).map((q, i) => (
-            <p key={i}>
-              {i + 1}. {q}
-            </p>
-          ))}
-          <label>
-            Interview · 30 min ·{" "}
-            {Intl.DateTimeFormat().resolvedOptions().timeZone}
-            <input
-              type="datetime-local"
-              value={when}
-              onChange={(e) => W(e.target.value)}
-            />
-          </label>
-          <div className="buttons">
-            <button
-              className="primary"
-              disabled={!when}
-              onClick={() =>
-                update(c, {
-                  meeting: new Date(when).toISOString(),
-                  stage: "Interview",
-                })
-              }
-            >
-              Save interview
-            </button>
-            {c.meeting && (
-              <>
-                <button onClick={() => calendar(c, job.title)}>
-                  Download .ics
-                </button>
-                <button
-                  onClick={() => {
-                    W("");
-                    update(c, { meeting: "" });
-                  }}
-                >
-                  Unschedule
-                </button>
-              </>
-            )}
-          </div>
-          <p>
-            {c.meeting ? date(c.meeting) + " · " : ""}No invite is sent
-            automatically.
-          </p>
-          {!blind && (
-            <>
-              <label>
-                Private notes
-                <textarea
-                  rows="4"
-                  maxLength={3000}
-                  value={notes}
-                  onChange={(e) => N(e.target.value)}
-                />
-              </label>
-              <button
-                disabled={notes === c.notes}
-                onClick={() => update(c, { notes })}
-              >
-                Save notes
-              </button>
-            </>
-          )}
-        </>
-      )}
+          <p>Resume, 13 questions and saved responses. Interview feedback stays separate from candidate scores.</p>
+          {desk&&<InterviewDesk {...{c,job,config,action,load}} initialTab={desk} close={()=>openDesk(null)}/>}
+        </>}
+        {blind&&<p>Turn off blind review to record answers or schedule an interview.</p>}
+        <h3>{guide?"MiniLM interview guide":ai?"Groq questions":"Suggested questions"}</h3>
+        <div className="buttons">
+          <button onClick={()=>task(async()=>setGuide((await action(path+"questions","GET")).questions))}>Build interview guide</button>
+          {config.groq&&!blind&&<button onClick={()=>{setGuide(null);generate()}}>Generate with Groq</button>}
+          <button onClick={()=>download("interview-guide.txt",[job.title,c.name,...(guide||ai?.questions||c.questions)].join("\n\n"))}>Download questions</button>
+        </div>
+        {(guide||ai?.questions||c.questions).map((q,i)=><p key={i}>{i+1}. {q}</p>)}
+      </>}
       {tab === "Resume" && (
         <>
           <pre>{c.resume}</pre>
