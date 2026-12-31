@@ -16,6 +16,7 @@ import {
   X,
   Check,
   ChevronRight,
+  Eye,
   EyeOff,
   ArrowUpRight,
   BookOpen,
@@ -24,8 +25,22 @@ import {
   ChevronDown,
   ArrowLeft,
 } from "lucide-react";
-import { currentRecruiter, observeAccount, googleLogin, authSettings, requestReset, changePassword, api, init, login, logout, download, csv, calendar } from "./api";
-import { jobs as samples, job as template } from "./jobs";
+import {
+  currentRecruiter,
+  observeAccount,
+  googleLogin,
+  authSettings,
+  requestReset,
+  changePassword,
+  api,
+  init,
+  login,
+  logout,
+  download,
+  csv,
+  calendar,
+} from "./api";
+import { demoProfiles, jobs as samples, job as template } from "./jobs";
 import "./style.css";
 
 const stages = [
@@ -65,56 +80,454 @@ const brand = (
       <circle cx="14" cy="14" r="10" />
       <path d="m21 21 7 7M9 15l4 3 6-8" />
     </svg>
-    ScoutLens
+    ScoutLens Pro
   </div>
 );
-function Welcome() {
-  return <section className="welcome">
-    {brand}
-    <div>
-      <small>Recruiter workspace</small>
-      <h2>From a stack of resumes to a <em>shortlist.</em></h2>
-      <p>Compare the skills behind each application. Keep your notes, shortlist and interview plans together for every role.</p>
-    </div>
-    <div className="sl-preview">
-      <div className="line"><b>Product designer</b><small>Sample review</small></div>
-      {[["AK","Asha Kapoor","Prototyping","Interview"],["RM","Rohan Mehta","User research","Shortlist"],["NS","Nina Sen","Design systems","Review"]].map(([id,name,skill,status])=>
-        <div className="sl-row" key={id}><b>{id}</b><div>{name}<div>{skill}</div></div><span>{status}</span></div>)}
-    </div>
-    <style>{`
-    .sl-home{display:grid;grid-template-columns:1.15fr 1fr;min-height:100svh;background:var(--paper)}
-    .welcome{background:radial-gradient(ellipse at 95% 85%,#194e49,transparent 62%),#102627;color:#faf9ee;padding:clamp(36px,5vw,88px) 8%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:clamp(26px,5vh,64px)}
-    .welcome .brand{font-size:24px;color:#fff}.welcome small{color:#99d6c8;letter-spacing:.13em}
-    .welcome h2{font:500 clamp(42px,4.6vw,82px)/1.04 Georgia,serif;letter-spacing:-.05em;margin:14px 0 18px;max-width:16ch}
-    .welcome em{color:#a4e3ce}.welcome p{color:#c5d8d5;max-width:44ch;font-size:16px;margin:0}
-    .sl-preview{border:1px solid #ffffff29;border-radius:16px;padding:20px 24px 8px;background:#ffffff09;width:min(100%,510px);box-shadow:0 22px 52px #0002}
-    .sl-preview .line{margin-bottom:16px}.sl-row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;padding:11px 0;border-top:1px solid #ffffff1e}
-    .sl-row>b{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#eedfbd;color:#2d332a;font-size:12px}
-    .sl-row:nth-child(3)>b{background:#bfd8f3}.sl-row:last-child>b{background:#bddacb}
-    .sl-row div div,.sl-row span{color:#b9d1cc;font-size:12px}.sl-row span{padding:4px 10px;background:#ffffff0d;border-radius:20px}
-    .sl-home .auth{min-height:0;padding:36px 7%}.sl-home .auth>div{width:min(100%,410px)}
-    .sl-home .auth form{margin:0 0 12px}.sl-home .auth h1{margin-bottom:14px}
-    .sl-home .auth .bare{display:flex;width:100%}
-    @media(max-width:800px){.sl-home{display:block}.welcome{padding:24px 7%;gap:14px}.welcome h2{font-size:36px;max-width:26ch;margin:6px 0}.welcome .sl-preview,.welcome small,.welcome p{display:none}.sl-home .auth{padding:28px 7%}}
-    `}</style>
-  </section>;
+function ThemeSwitch({ light, theme }) {
+  return (
+    <button type="button" className="sl-theme" onClick={theme}>
+      {light ? <Moon /> : <Sun />}
+      {light ? "Dark mode" : "Light mode"}
+    </button>
+  );
 }
-function Auth({ ready, config }) {
+function GoogleMark() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 18 18"
+      style={{ width: 18, height: 18 }}
+    >
+      <path
+        fill="#4285F4"
+        d="M17.64 9.205c0-.639-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.258h2.909c1.702-1.567 2.683-3.875 2.683-6.614z"
+      />
+      <path
+        fill="#34A853"
+        d="M9 18c2.43 0 4.467-.806 5.956-2.181l-2.909-2.258c-.806.54-1.837.859-3.047.859-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A9 9 0 0 0 9 18z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M3.964 10.709A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.709V4.959H.957A9 9 0 0 0 0 9c0 1.452.348 2.827.957 4.041z"
+      />
+      <path
+        fill="#EA4335"
+        d="M9 3.58c1.321 0 2.508.454 3.44 1.346l2.582-2.581C13.463.892 11.426 0 9 0A9 9 0 0 0 .957 4.959l3.007 2.332C4.672 5.164 6.656 3.58 9 3.58z"
+      />
+    </svg>
+  );
+}
+function PasswordField({ name, label, creating }) {
+  const [visible, reveal] = useState(false);
+  return (
+    <div className="sl-password">
+      <label htmlFor={"sl-" + name}>{label}</label>
+      <div>
+        <input
+          id={"sl-" + name}
+          name={name}
+          type={visible ? "text" : "password"}
+          required
+          minLength={creating ? 10 : 1}
+          maxLength={160}
+          placeholder={
+            creating ? "At least 10 characters" : "Enter your password"
+          }
+          autoComplete={creating ? "new-password" : "current-password"}
+        />
+        <button
+          type="button"
+          aria-label={(visible ? "Hide " : "Show ") + label.toLowerCase()}
+          onClick={() => reveal(!visible)}
+        >
+          {visible ? <EyeOff /> : <Eye />}
+        </button>
+      </div>
+    </div>
+  );
+}
+function Privacy({ close }) {
+  return (
+    <Modal title="Privacy policy" close={close}>
+      <h3>Guest demo</h3>
+      <p>
+        All 20 profiles are fictional. Your demo shortlist, search and practice
+        notes stay in this tab’s memory and disappear when you exit or reload.
+        Theme preference is stored separately on this device.
+      </p>
+      <h3>Recruiter workspace</h3>
+      <p>
+        Hosted sign-in uses Supabase Auth. ScoutLens stores jobs, extracted
+        resume text, embeddings, interview responses and feedback in the project
+        database. Only upload information you have permission to process.
+      </p>
+      <p>
+        Resume extraction and matching run on the app server. If you approve a
+        Groq review, the job description and a partially redacted resume excerpt
+        go to Groq. Identifying details can remain. Sending an invitation shares
+        its contents with the configured mail provider and recipient.
+      </p>
+      <h3>Your controls</h3>
+      <p>
+        Remove a candidate or delete a job to remove its saved interview
+        records. Downloaded reports and sent emails remain outside the app.
+        Contact the project owner through the developer profile for privacy
+        questions. Please keep personal information out of public GitHub issues.
+      </p>
+    </Modal>
+  );
+}
+const initials10 = (name) =>
+  name
+    .split(" ")
+    .map((s) => s[0])
+    .join("")
+    .slice(0, 2);
+function Welcome({ start }) {
+  return (
+    <section className="welcome">
+      {brand}
+      <div>
+        <small>AI-powered talent scouting platform</small>
+        <h2>
+          From a stack of resumes to a <em>shortlist.</em>
+        </h2>
+        <p>
+          See which skills match the role, compare candidates and plan
+          interviews in one place.
+        </p>
+        <div className="sl-features">
+          {["Resume OCR", "AI matching", "Interviews", "Reports"].map((s) => (
+            <span key={s}>
+              <Check />
+              {s}
+            </span>
+          ))}
+        </div>
+      </div>
+      <div className="sl-preview">
+        <div className="line">
+          <b>Data Analyst</b>
+          <small>Sample matches</small>
+        </div>
+        {demoProfiles.slice(0, 3).map((p, i) => (
+          <button
+            type="button"
+            key={p.name}
+            className="sl-row"
+            aria-label={"Preview " + p.name}
+            disabled={!start}
+            onClick={() => start(p.name)}
+          >
+            <strong>{initials10(p.name)}</strong>
+            <span>
+              {p.name}
+              <span>{p.yes.slice(0, 3).join(" · ") || p.role}</span>
+            </span>
+            <span className="sl-score">
+              {p.match}%<span>Match</span>
+            </span>
+            <span className="sl-stage">
+              {["Interview", "Shortlisted", "In review"][i]}
+            </span>
+            <ChevronRight />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+function GuestDemo({ selected, exit, theme, light }) {
+  const [active, pick] = useState(selected || demoProfiles[0].name),
+    [saved, setSaved] = useState([]),
+    [only, filter] = useState(false),
+    [search, query] = useState(""),
+    [sort, order] = useState("match"),
+    [view, tab] = useState("Match"),
+    [notes, save] = useState({}),
+    [compare, show] = useState(false);
+  const rows = demoProfiles
+    .filter(
+      (p) =>
+        (!only || saved.includes(p.name)) &&
+        [p.name, p.role, p.resume]
+          .join(" ")
+          .toLowerCase()
+          .includes(search.trim().toLowerCase()),
+    )
+    .sort((a, b) => b[sort] - a[sort]);
+  const person = rows.find((p) => p.name === active) || rows[0];
+  const shortlist = demoProfiles.filter((p) => saved.includes(p.name));
+  const reset = () => {
+    pick(demoProfiles[0].name);
+    setSaved([]);
+    filter(false);
+    query("");
+    order("match");
+    tab("Match");
+    save({});
+    show(false);
+  };
+  return (
+    <div className="sl-demo">
+      <header className="line">
+        {brand}
+        <div className="buttons">
+          <ThemeSwitch {...{ light, theme }} />
+          <button onClick={exit}>Exit demo</button>
+        </div>
+      </header>
+      <div className="line">
+        <h1>Data Analyst</h1>
+        <button className="bare" onClick={reset}>
+          Reset demo
+        </button>
+      </div>
+      <p>
+        20 fictional candidates · Precomputed sample scores · Changes clear on
+        exit or refresh.
+      </p>
+      <details>
+        <summary>View job description</summary>
+        <pre>{template(samples[3])}</pre>
+      </details>
+      <div className="sl-demo-grid">
+        <section>
+          <div className="line">
+            <h2>Candidates ({rows.length})</h2>
+            <button disabled={saved.length < 2} onClick={() => show(true)}>
+              Compare ({saved.length})
+            </button>
+          </div>
+          <input
+            type="search"
+            aria-label="Search demo candidates"
+            placeholder="Search by name or skill"
+            value={search}
+            onChange={(e) => query(e.target.value)}
+          />
+          <div className="line">
+            <button aria-pressed={only} onClick={() => filter(!only)}>
+              <Bookmark />
+              {only ? "Show all" : "Shortlist"} ({saved.length})
+            </button>
+            <select
+              aria-label="Rank demo candidates"
+              value={sort}
+              onChange={(e) => order(e.target.value)}
+            >
+              <option value="match">Match score</option>
+              <option value="combined">Combined · 60/40</option>
+            </select>
+          </div>
+          <div className="sl-demo-list">
+            {rows.map((p) => (
+              <button
+                className="line"
+                key={p.name}
+                aria-pressed={p === person}
+                onClick={() => pick(p.name)}
+              >
+                <span>
+                  {p.name}
+                  <span>{p.role}</span>
+                </span>
+                <b>{p[sort]}%</b>
+              </button>
+            ))}
+            {!rows.length && (
+              <p>
+                No matches. Try another skill or clear the shortlist filter.
+              </p>
+            )}
+          </div>
+        </section>
+        {person && (
+          <section>
+            <div className="line">
+              <div>
+                <small>Sample profile</small>
+                <h2>{person.name}</h2>
+              </div>
+              <button
+                className="primary"
+                onClick={() =>
+                  setSaved(
+                    saved.includes(person.name)
+                      ? saved.filter((n) => n !== person.name)
+                      : [...saved, person.name],
+                  )
+                }
+              >
+                <Bookmark />
+                {saved.includes(person.name)
+                  ? "Remove from shortlist"
+                  : "Add to shortlist"}
+              </button>
+            </div>
+            <p>{person.role}</p>
+            <div className="sl-stats">
+              {[
+                ["Match", person.match],
+                ["Sim. interest", person.interest],
+                ["Combined", person.combined],
+              ].map(([k, v]) => (
+                <div key={k}>
+                  <small>{k}</small>
+                  <h2>{v}</h2>
+                </div>
+              ))}
+            </div>
+            <div className="buttons">
+              {["Match", "Conversation", "Interview", "Resume"].map((s) => (
+                <button
+                  key={s}
+                  aria-pressed={view === s}
+                  onClick={() => tab(s)}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+            {view === "Match" && (
+              <>
+                <h3>Matched skills</h3>
+                {person.yes.length ? (
+                  <Tags items={person.yes} />
+                ) : (
+                  <p>No direct mentions found.</p>
+                )}
+                <h3>Skills to verify</h3>
+                <p>
+                  {person.no.join(", ") ||
+                    "All listed skills appear in the resume."}
+                </p>
+                <h3>Score breakdown</h3>
+                {Object.entries(person.match_parts).map(([k, v]) => (
+                  <div className="line item" key={k}>
+                    {k}
+                    <b>{v ?? "Omitted"}</b>
+                  </div>
+                ))}
+                <p>
+                  Combined uses 60% match and 40% simulated interest. These
+                  fictional replies cannot establish real interest.
+                </p>
+              </>
+            )}
+            {view === "Conversation" && (
+              <>
+                <p>Three fictional rounds. No emails are sent.</p>
+                {person.messages.map((m, i) => (
+                  <div key={i} className={i % 2 ? "bubble reply" : "bubble"}>
+                    <small>
+                      {i % 2 ? "Candidate · simulated" : "Recruiter"}
+                    </small>
+                    <div>{m}</div>
+                  </div>
+                ))}
+              </>
+            )}
+            {view === "Interview" && (
+              <>
+                <h3>Practice interview</h3>
+                <p>Three sample questions from the full 13-question guide.</p>
+                {person.questions.map((q, i) => (
+                  <p key={q}>
+                    {i + 1}. {q}
+                  </p>
+                ))}
+                <label>
+                  Practice notes
+                  <textarea
+                    placeholder="Try a fictional answer…"
+                    rows="4"
+                    maxLength={3000}
+                    value={notes[person.name] || ""}
+                    onChange={(e) =>
+                      save({ ...notes, [person.name]: e.target.value })
+                    }
+                  />
+                </label>
+              </>
+            )}
+            {view === "Resume" && <pre>{person.resume}</pre>}
+          </section>
+        )}
+      </div>
+      {compare && (
+        <Modal wide title="Compare demo shortlist" close={() => show(false)}>
+          <div style={{ overflow: "auto" }}>
+            <table>
+              <thead>
+                <tr>
+                  {[
+                    "Candidate",
+                    "Match",
+                    "Sim. interest",
+                    "Combined",
+                    "Skills to verify",
+                  ].map((k) => (
+                    <th key={k}>{k}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {shortlist.map((p) => (
+                  <tr key={p.name}>
+                    <td>{p.name}</td>
+                    <td>{p.match}</td>
+                    <td>{p.interest}</td>
+                    <td>{p.combined}</td>
+                    <td>{p.no.join(", ") || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function Auth({ ready, config, light, theme, start }) {
+  const [privacy, policy] = useState(false);
   const [settings, settingsSet] = useState(null);
   useEffect(() => {
-    if (config.supabase) authSettings(config).then(settingsSet).catch(()=>{});
+    if (config.supabase)
+      authSettings(config)
+        .then(settingsSet)
+        .catch(() => {});
   }, [config]);
   const [mode, setMode] = useState(config.recovery ? "reset" : "login");
   const [email, setEmail] = useState("");
-  const [err, error] = useState(config.expiredLink ? "This link is invalid or expired. Request a new link." : "");
+  const [err, error] = useState(
+    config.expiredLink
+      ? "This link is invalid or expired. Request a new link."
+      : "",
+  );
   const [busy, work] = useState(false);
   const [notice, notify] = useState("");
-  const signup = mode === "signup", forgot = mode === "forgot", reset = mode === "reset";
-  const title = { login: "Recruiter sign in", signup: "Create your account", forgot: "Forgot password?", reset: "Choose a new password" };
+  const signup = mode === "signup",
+    forgot = mode === "forgot",
+    reset = mode === "reset";
+  const title = {
+    login: "Welcome back",
+    signup: "Create your account",
+    forgot: "Forgot password?",
+    reset: "Choose a new password",
+  };
   const description = {
-    login: "Sign in to review your candidates and interviews.",
-    signup: settings?.mailer_autoconfirm === false ? "Check your inbox to confirm your email after signing up." : "Create your own workspace. Use the same email every time to find your jobs.",
-    forgot: settings?.mailer_autoconfirm === false ? "Enter your work email to request a password reset." : "Reset emails are currently limited to project team members. Other recruiters can contact the site owner.",
+    login: "Sign in to your recruitment workspace.",
+    signup:
+      settings?.mailer_autoconfirm === false
+        ? "Check your inbox to confirm your email after signing up."
+        : "Create your own workspace. Use the same email every time to find your jobs.",
+    forgot:
+      settings?.mailer_autoconfirm === false
+        ? "Enter your work email to request a password reset."
+        : "Reset emails are currently limited to project team members. Other recruiters can contact the site owner.",
     reset: "Choose a password with at least 10 characters.",
   };
   function switchTo(next) {
@@ -132,9 +545,12 @@ function Auth({ ready, config }) {
     try {
       if (forgot) {
         await requestReset(email.trim());
-        notify("If your account is eligible, check your inbox for a reset link.");
+        notify(
+          "If your account is eligible, check your inbox for a reset link.",
+        );
       } else if (reset) {
-        if (password !== f.get("confirm")) throw new Error("Passwords do not match.");
+        if (password !== f.get("confirm"))
+          throw new Error("Passwords do not match.");
         await changePassword(password);
         config.recovery = false;
         ready(true);
@@ -143,53 +559,150 @@ function Auth({ ready, config }) {
         ready(true);
       }
     } catch (x) {
-      error(forgot && /not authorized/i.test(x.message) ? "Reset emails are limited to project team members." : x.message);
+      error(
+        forgot && /not authorized/i.test(x.message)
+          ? "Reset emails are limited to project team members."
+          : x.message,
+      );
     } finally {
       work(false);
     }
   }
   return (
-    <div className="sl-home"><Welcome/><div className="auth">
-      <div>
-        <form key={mode} onSubmit={submit}>
-          <h1>{title[mode]}</h1>
-          <p>{description[mode]}</p>
-          {(signup || mode==="login") && settings?.external?.google &&
-            <button type="button" className="w-full" onClick={()=>googleLogin().catch(e=>error(e.message))}>Continue with Google <ArrowUpRight/></button>}
-          {!reset && <label>Work email
-            <input required type="email" name="email" autoComplete="email" value={email}
-              onChange={e => setEmail(e.target.value)} />
-          </label>}
-          {!forgot && <label>{reset ? "New password" : "Password"}
-            <input name="password" type="password" required
-              minLength={signup || reset ? 10 : 1} maxLength={160}
-              placeholder={signup || reset ? "At least 10 characters" : "Enter your password"}
-              autoComplete={signup || reset ? "new-password" : "current-password"} />
-          </label>}
-          {reset && <label>Confirm password
-            <input name="confirm" required type="password" autoComplete="new-password" />
-          </label>}
-          {err && <p role="alert">{err}</p>}
-          {notice && <p role="status">{notice}</p>}
-          <button className="primary w-full" disabled={busy}>
-            {busy ? "Please wait…" : signup ? "Create account" : forgot ? "Send reset link" : reset ? "Save password" : "Sign in"} <ArrowUpRight />
-          </button>
-        </form>
-        {mode === "login" && config.supabase &&
-          <button disabled={busy} className="bare mx-auto" onClick={() => switchTo("forgot")}>Forgot password?</button>}
-        {!reset && <button disabled={busy} className="bare mx-auto" onClick={() => switchTo(mode === "login" ? "signup" : "login")}>
-          {mode === "login" ? "New to ScoutLens? Create an account" : "Back to sign in"}
-        </button>}
+    <div className="sl-home">
+      <Welcome start={reset ? null : start} />
+      <div className="auth">
+        <ThemeSwitch light={light} theme={theme} />
+        <div>
+          <form key={mode} onSubmit={submit}>
+            <h1>{title[mode]}</h1>
+            <p>{description[mode]}</p>
+            {(signup || mode === "login") && settings?.external?.google && (
+              <button
+                type="button"
+                className="w-full google"
+                disabled={busy}
+                onClick={() => googleLogin().catch((e) => error(e.message))}
+              >
+                <GoogleMark />
+                Continue with Google
+              </button>
+            )}
+            {!reset && (
+              <label>
+                Work email
+                <input
+                  required
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </label>
+            )}
+            {!forgot && (
+              <PasswordField
+                name="password"
+                label={reset ? "New password" : "Password"}
+                creating={signup || reset}
+              />
+            )}
+            {reset && (
+              <PasswordField name="confirm" label="Confirm password" creating />
+            )}
+            {err && <p role="alert">{err}</p>}
+            {notice && <p role="status">{notice}</p>}
+            <button className="primary w-full" disabled={busy}>
+              {busy
+                ? "Please wait…"
+                : signup
+                  ? "Create account"
+                  : forgot
+                    ? "Send reset link"
+                    : reset
+                      ? "Save password"
+                      : "Sign in"}{" "}
+              <ArrowUpRight />
+            </button>
+          </form>
+          <div className="sl-links">
+            {!reset && (
+              <button
+                disabled={busy}
+                onClick={() => switchTo(mode === "login" ? "signup" : "login")}
+              >
+                {mode === "login"
+                  ? "New to ScoutLens Pro? Create an account"
+                  : "Back to sign in"}
+              </button>
+            )}
+            {mode === "login" && config.supabase && (
+              <button disabled={busy} onClick={() => switchTo("forgot")}>
+                Forgot password?
+              </button>
+            )}
+          </div>
+          {mode === "login" && (
+            <>
+              <button
+                className="sl-try"
+                disabled={busy}
+                onClick={() => start("")}
+              >
+                Try Live Demo <ArrowUpRight />
+              </button>
+              <p className="sl-hint">
+                20 sample candidates · No registration required
+              </p>
+            </>
+          )}
+          <footer className="sl-footer">
+            <span>
+              Built by{" "}
+              <a
+                href="https://github.com/priyamde2005-creator?tab=repositories"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Priyam De
+              </a>
+            </span>
+            <a
+              href="https://github.com/priyamde2005-creator/scoutlens-pro"
+              target="_blank"
+              rel="noreferrer"
+            >
+              GitHub
+            </a>
+            <button onClick={() => policy(true)}>Privacy policy</button>
+          </footer>
+          {privacy && <Privacy close={() => policy(false)} />}
+        </div>
       </div>
-    </div></div>
+    </div>
   );
 }
 function Shell() {
   const [config, set] = useState(null),
     [ready, sign] = useState(false),
     [err, error] = useState("");
-  const [light, toggle] = useState(localStorage.theme === "light");
+  const [light, toggle] = useState(() => localStorage.theme === "light");
+  const [guest, openGuest] = useState(() =>
+    new URLSearchParams(location.search).get("demo") === "1" && !location.hash
+      ? ""
+      : null,
+  );
+  function theme() {
+    localStorage.theme = light ? "dark" : "light";
+    toggle(!light);
+  }
+  function exitDemo() {
+    if (!config) location.replace(location.pathname);
+    else openGuest(null);
+  }
   useEffect(() => {
+    if (guest !== null) return;
     init()
       .then(([c, r]) => {
         set(c);
@@ -203,7 +716,47 @@ function Shell() {
   }, []);
   return (
     <div className={light ? "app light" : "app"}>
-      {!config ? (
+      <style>{`.sl-home{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);min-height:100svh;background:var(--paper)}
+.welcome{background:radial-gradient(ellipse at 95% 90%,#194e49,transparent 68%),#102627;color:#faf9ee;padding:clamp(28px,4.5vw,80px) 8%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:clamp(22px,4vh,58px)}
+.welcome .brand{font-size:24px;color:white}.welcome .brand svg{color:#8de1ca}.welcome small{color:#99d6c8;letter-spacing:.12em}
+.welcome h2{font:500 clamp(40px,4.45vw,80px)/1.05 Georgia,serif;letter-spacing:-.05em;margin:14px 0 18px;max-width:19ch;text-wrap:balance}
+.welcome em{color:#a4e3ce}.welcome p{color:#c5d8d5;max-width:47ch;font-size:16px;margin:0}
+.sl-features,.sl-features span{display:flex;align-items:center;gap:5px}.sl-features{flex-wrap:wrap;gap:8px 18px;font-size:13px;margin-top:18px;color:#e3f4ee}.sl-features svg{color:#8de1ca}
+.sl-preview{border:1px solid #ffffff29;border-radius:16px;padding:20px 22px 8px;background:#ffffff09;width:min(100%,560px);box-shadow:0 22px 52px #0002}
+.sl-preview .line{margin-bottom:14px}.sl-row{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;align-items:center;gap:14px;padding:12px 0;border:0;border-radius:0;text-align:left;border-top:1px solid #ffffff26;background:transparent;color:#fff}
+.sl-row:hover{background:#ffffff0d}.sl-row>strong{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#eedfbd;color:#2d332a;font-size:12px}
+.sl-row:nth-child(3)>strong{background:#bfd8f3}.sl-row:last-child>strong{background:#bddacb}
+.sl-row span span,.sl-stage{display:block;color:#c6ddd8;font-size:12px}.sl-stage{text-align:center;width:90px;padding:4px 7px;background:#ffffff0d;border-radius:20px}
+.sl-score{color:#aff5dc;font-weight:650;text-align:right}.sl-score span{font-weight:400}
+.sl-home .auth{min-height:0;padding:74px 8% 40px;position:relative;grid-template-columns:minmax(0,1fr)}
+.sl-home .auth>div{width:min(100%,410px)}.sl-home .auth form{margin:0 0 12px}.sl-home .auth h1{margin-bottom:10px}.sl-home .auth form>p{margin-bottom:20px}
+.sl-theme{border-radius:30px;background:transparent;padding:9px 14px}.auth>.sl-theme{position:absolute;right:6%;top:22px}
+.sl-password{margin:16px 0}.sl-password label{margin:0}.sl-password>div{position:relative;margin-top:6px}.auth .sl-password input{width:100%;padding-right:48px!important}
+.sl-password button{position:absolute;right:3px;top:50%;transform:translateY(-50%);border:none;background:transparent;color:var(--muted);padding:11px}
+.sl-password button:hover{color:var(--teal)}.auth .google{font:500 14px Arial,sans-serif;background:white;color:#1f1f1f;border:1px solid #747775;min-height:44px;gap:12px}.auth .google:hover{background:#f5f7fa}
+.sl-links,.sl-links button,.sl-footer,.sl-footer button{font-size:13px}.sl-links button,.sl-footer button{padding:5px 0;color:var(--teal);border:0;background:none}.sl-links{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px}
+.sl-try{width:100%;padding:12px;margin:22px 0 0;color:var(--teal);border-color:var(--teal);background:transparent;font-weight:600;font-size:14px}
+.sl-home .sl-hint{text-align:center;font-size:13px;margin:7px 0 22px}
+.sl-footer{display:flex;gap:4px 15px;justify-content:center;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:12px;padding-top:15px;border-top:1px solid var(--line)}
+.sl-footer a{color:var(--ink)}.sl-footer button{font-size:12px}.sl-footer a:hover,.sl-footer button:hover,.sl-links button:hover{text-decoration:underline}
+.sl-demo{max-width:1200px;padding:24px 4%;margin:auto}.sl-demo header{border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:22px}
+.sl-demo-grid{margin-top:22px;display:grid;grid-template-columns: minmax(300px,2fr) minmax(0,3fr);gap:20px;align-items:start}
+.sl-demo-grid>section{background:var(--paper);padding:22px;border:1px solid var(--line);border-radius:14px;min-width:0}
+.sl-demo input,.sl-demo pre,.sl-demo-list button,.sl-stats{width:100%}.sl-demo input{margin:16px 0}.sl-demo pre{white-space:pre-wrap;line-height:1.7;overflow-wrap:anywhere;margin:16px 0;font:inherit}
+.sl-demo-list{max-height:55vh;overflow:auto;margin-top:12px}.sl-demo-list button{text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px}
+.sl-demo-list span span{display:block;color:var(--muted);font-size:12px}.sl-demo button[aria-pressed=true]{background:var(--wash);color:var(--teal)}
+.sl-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:15px 0}.sl-stats div{padding:12px;background:var(--soft);border-radius:9px}.sl-stats small{letter-spacing:0}.sl-stats h2{margin-top:5px}
+@media(max-width:1060px){.sl-row{grid-template-columns:auto 1fr auto auto}.sl-row .sl-stage{display:none}}
+@media(max-width:800px){.sl-home{display:block}.welcome{padding:24px 6%;gap:18px}.welcome h2{font-size:clamp(30px,6vw,42px);max-width:25ch;margin:4px 0}.welcome .sl-preview,.welcome small,.welcome p,.sl-features{display:none}.sl-home .auth{position:static;padding:26px 6%}.auth>.sl-theme{top:20px;color:white;border-color:#ffffff50}.auth>.sl-theme:hover{background:#ffffff10}.welcome .brand{font-size:19px}.sl-demo-grid{grid-template-columns:minmax(0,1fr)}.sl-demo-list{max-height:175px}.sl-demo-grid>section{padding:14px}.sl-stats div{padding:7px}.sl-stats small{font-size:10px}.sl-demo header{gap:16px}}
+`}</style>
+      {guest !== null ? (
+        <GuestDemo
+          selected={guest}
+          exit={exitDemo}
+          theme={theme}
+          light={light}
+        />
+      ) : !config ? (
         <div className="empty">{err || "Opening workspace…"}</div>
       ) : ready ? (
         <Workspace
@@ -212,14 +765,17 @@ function Shell() {
             await logout();
             sign(false);
           }}
-          theme={() => {
-            localStorage.theme = light ? "dark" : "light";
-            toggle(!light);
-          }}
+          theme={theme}
           light={light}
         />
       ) : (
-        <Auth ready={sign} config={config} />
+        <Auth
+          ready={sign}
+          config={config}
+          light={light}
+          theme={theme}
+          start={openGuest}
+        />
       )}
     </div>
   );
