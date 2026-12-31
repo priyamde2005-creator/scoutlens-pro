@@ -102,6 +102,40 @@ class Workflow(unittest.TestCase):
                 )
             )
             p = j + "/people/" + rows[0]["id"]
+            interview = p + "/interview"
+            self.assertEqual(c.get(interview,headers=b).status_code,404)
+            record = c.get(interview,headers=a).json()
+            self.assertEqual(len(record["guide"]),13)
+            self.assertEqual(len(set(q["question"] for q in record["guide"])),13)
+            probe=c.post(p+"/follow-up",headers=a,json=dict(question=record["guide"][0]["question"],answer="I fixed slow SQL queries using a database index")).json()["question"]
+            self.assertIn("query plan",probe)
+            record["answers"][0]="Optimized SQL <query> & measured latency."
+            record["probes"][0]=probe
+            record.update(index=2,elapsed=78,notes="Ask about testing",ratings=[4,0,3,0,0],link="https://meet.google.com/abc-defg-hij",meeting="2027-02-01T12:00:00Z")
+            self.assertEqual(c.put(interview,headers=b,json=record).status_code,404)
+            self.assertEqual(c.put(interview,headers=a,json={**record,"link":"javascript:void(0)"}).status_code,400)
+            before_scores=[x["score"] for x in review()]
+            self.assertEqual(c.put(interview,headers=a,json=record).json()["version"],1)
+            self.assertEqual(c.put(interview,headers=a,json=record).status_code,409)
+            stored=c.get(interview,headers=a).json()
+            self.assertEqual(stored["answers"],record["answers"])
+            self.assertEqual(stored["ratings"],record["ratings"])
+            self.assertEqual(stored["elapsed"],78)
+            self.assertEqual(review()[0]["interview"]["answered"],1)
+            self.assertIsNone(review(blind=True)[0]["interview"])
+            self.assertEqual(c.get(interview+"/report",headers=b).status_code,404)
+            import base64
+            self.assertIn("Optimized SQL",c.get(interview+"/summary",headers=a).json()["highlights"][0]["excerpt"])
+            raw_pdf=base64.b64decode(c.get(interview+"/report",headers=a).json()["pdf"])
+            with pymupdf.open(stream=raw_pdf,filetype="pdf") as report:
+                content=" ".join(page.get_text() for page in report)
+                self.assertIn("Optimized SQL",content)
+                self.assertIn("Ask about testing",content)
+                self.assertIn("13.",content)
+            self.assertEqual(before_scores,[x["score"] for x in review()])
+            stored.update(meeting="",complete=True)
+            self.assertEqual(c.put(interview,headers=a,json=stored).json()["version"],2)
+            self.assertEqual(c.get(interview,headers=a).json()["meeting"],"")
             with (
                 patch.dict(os.environ, {"GROQ_API_KEY": "mock-test-only"}),
                 patch("backend.main.httpx.post") as post,
