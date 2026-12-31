@@ -1,5 +1,7 @@
-# ScoutLens Pro — AI-Powered Resume Screening & Candidate Matching
+# ScoutLens Pro (Catalyst 2.0) — AI-Powered Talent Scouting & Recruitment Platform
 
+> An enhanced version of [Catalyst](https://github.com/priyamde2005-creator/catalyst-talent-agent), originally developed for the Deccan AI Hackathon.
+>
 > Built by [Priyam De](https://github.com/priyamde2005-creator) with React, FastAPI, PostgreSQL and MiniLM
 
 ## Live Demo
