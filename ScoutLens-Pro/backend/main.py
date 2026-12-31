@@ -1,3 +1,4 @@
+from functools import lru_cache
 from contextlib import contextmanager, asynccontextmanager
 import os, json, time, secrets, hashlib, sqlite3, smtplib, ssl
 from datetime import datetime
@@ -10,7 +11,7 @@ from pydantic import BaseModel, EmailStr, Field
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 import httpx
-from .engine import embed
+from .engine import embed, hit
 from .engine import ROOT, DEMO, demo, detect, clean, vector, assess, read_file, np, re
 
 load_dotenv(ROOT.parent / ".env")
@@ -194,6 +195,7 @@ class Query(BaseModel):
     query: str = Field(default="", max_length=1200)
     blind: bool = False
     semantic: bool = False
+    match_only: bool = False
 
 
 @app.get("/api/jobs")
@@ -379,6 +381,101 @@ def remove(jid: str, cid: str, user=Depends(owner)):
     return {"ok": True}
 
 
+# Only generic simulation phrases are cached, never recruiter or resume text.
+
+_YEARS = re.compile(r"\b(\d{1,2}(?:\.\d+)?)\+?\s*(?:(?:[-–—]|to)\s*\d{1,2}\+?\s*)?(?:years?|yrs?)\b", re.I)
+_DEGREES = (
+    r"\b(?:ph\.?\s?d|doctorate)\b",
+    r"\b(?:master(?:'s|s)?|m\.?\s?(?:tech|sc|s|ba|ca|eng))\b",
+    r"\b(?:bachelor(?:'s|s)?|b\.?\s?(?:tech|sc|s|a|e|ca|eng)|undergraduate|degree)\b",
+)
+_REPLIES = (
+    "That sounds exciting. I'd love to interview. Could we schedule a call this week?",
+    "I'm interested. Could you share the team's priorities and interview process?",
+    "I'd like more information before deciding. What would the role involve?",
+    "Thanks for reaching out. I'm not considering a move right now.",
+)
+
+
+@lru_cache(maxsize=1)
+def reply_scores():
+    """Compare each fictional reply with contrasting MiniLM intent examples."""
+    vectors = embed(list(_REPLIES) + [
+        "I'm excited to apply for this opportunity.", "I am not interested in this job.",
+        "Can we arrange a call and discuss next steps?", "I decline. Please close this conversation.",
+    ])
+    def contrast(v, i):
+        delta = float(v @ (vectors[i] - vectors[i+1]))
+        return round(100 / (1 + np.exp(-7 * delta)))
+    return [(contrast(v, 4), contrast(v, 6)) for v in vectors[:4]]
+
+
+def simulate(title, text, profile, a):
+    availability = re.search(r"\b(?:immediate(?:ly)?|\d{1,3}\s*(?:days?|weeks?|months?)(?:['’]s?)?\s+notice)\b", text, re.I)
+    notice = profile.get("availability") or (availability[0] if availability else "")
+    delay = re.search(r"(\d+)\s*(day|week|month)", notice.lower())
+    days = int(delay[1]) * {"day": 1, "week": 7, "month": 30}[delay[2]] if delay else None
+    ready = 100 if notice.lower().startswith("immediate") else (
+        max(0, 100 - days) if days is not None else 50
+    )
+    closed = profile.get("open_to_work") is False or bool(
+        re.search(r"\bnot (?:currently )?(?:open to work|looking for (?:a )?(?:new )?(?:job|role))\b", text, re.I))
+    # Retrieve a response using semantic alignment and explicit profile signals.
+    intent = 3 if closed else 0 if a["semantic"] >= 60 and ready >= 70 else 1 if a["semantic"] >= 38 else 2
+    enthusiasm, engagement = reply_scores()[intent]
+    if closed:
+        ready = 0
+        enthusiasm = min(enthusiasm, 10)
+        engagement = min(engagement, 15)
+    skill = a["yes"][0] if a["yes"] else "this area"
+    opening = f"We're hiring for {title}. Would you like to discuss the role and your work in {skill}?"
+    reply = _REPLIES[intent]
+    if notice and not closed:
+        reply += f" My availability is {notice.lower()}."
+    follow = (
+        "Great. What time works for a short call this week?",
+        f"Let's cover the team's priorities and how the role uses {skill}. When would you be free?",
+        "I can send the job description first. Which responsibilities would you like to explore?",
+        "Thanks for letting me know. I'll close the conversation here.",
+    )[intent]
+    signals = {"Enthusiasm": enthusiasm, "Availability": ready, "Engagement": engagement}
+    return [opening, reply, follow], signals, ("Declined" if closed else notice or "Unknown · neutral")
+
+
+def qualification_score(jd, text, profile, skills, a):
+    preferred = " ".join(re.findall(
+        r"(?im)^\s*(?:preferred(?: skills)?|nice[- ]to[- ]have|optional)\s*[:\-]\s*(.+)$", jd))
+    weights = {s: 1 if hit(preferred, s) else 2 for s in skills}
+    overlap = round(100 * sum(weights[s] for s in a["yes"]) / sum(weights.values())) if weights else None
+    # A higher number of years satisfies the minimum. Never use graduation dates.
+    minimum = _YEARS.search(jd)
+    stated = _YEARS.search(text)
+    years = profile.get("experience_years", float(stated[1]) if stated else None)
+    exp = None
+    target = float(minimum[1]) if minimum else 0
+    if target and years is not None:
+        exp = round(100 * min(1, years / target))
+    def level(s):
+        return next((3-i for i, pattern in enumerate(_DEGREES) if re.search(pattern, s, re.I)), None)
+    requirement = level(jd) if not re.search(r"(?i)no degree|degree (?:is )?(?:optional|not required)", jd) else None
+    degree = level(profile.get("education", text))
+    education = round(100 * min(1, degree / requirement)) if requirement and degree else None
+    parts = {"Skills": overlap, "Role & background": a["semantic"], "Experience": exp, "Education": education}
+    active = [(v, w) for v, w in zip(parts.values(), (45, 30, 15, 10)) if v is not None]
+    match = round(sum(v*w for v,w in active) / sum(w for v,w in active))
+    return match, parts, [s for s in weights if weights[s] == 1]
+
+
+def rank_profile(job, query, skills, text, profile, a, blind):
+    match, parts, preferred = qualification_score(query or job["jd"], text, profile, skills, a)
+    messages, signals, availability = simulate(job["title"], text, profile, a)
+    interest = round(sum(signals.values()) / len(signals))
+    combined = (6 * match + 4 * interest) / 10
+    return dict(match=match, interest=interest, combined=combined, match_parts=parts,
+                preferred=preferred, signals=signals, messages=[] if blind else messages,
+                notice=availability)
+
+
 @app.post("/api/jobs/{jid}/review")
 def review(jid: str, body: Query, user=Depends(owner)):
     start = time.perf_counter()
@@ -414,14 +511,14 @@ def review(jid: str, body: Query, user=Depends(owner)):
         sim = c["sim"] if PG else np.dot(vec, json.loads(c["embedding"]))
         text = clean(c["resume"], c["name"])
         a = assess(text, skills, sim)
-        if body.semantic:
-            a["score"] = a["semantic"]
+        d = DEMO[c["demo"]] if c["demo"] >= 0 else {}
+        a.update(rank_profile(job, query, skills, text, d, a, body.blind))
+        a["score"] = a["semantic"] if body.semantic else a["match"] if body.match_only else a["combined"]
         if body.blind:
             a["evidence"] = {s: "Mentioned in the resume" for s in a["yes"]}
             name = "Applicant " + c["id"][:6].upper()
         else:
             name = c["name"]
-        d = DEMO[c["demo"]] if c["demo"] >= 0 else {}
         email = re.search(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", c["resume"])
         results.append(
             dict(
@@ -440,7 +537,7 @@ def review(jid: str, body: Query, user=Depends(owner)):
                 available=d.get("open_to_work", True),
             )
         )
-    results.sort(key=lambda x: (-x["score"], x["id"]))
+    results.sort(key=lambda x: (-x["score"], -x["match"], x["id"]))
     job["skills"] = json.loads(job["skills"])
     del job["owner"]
     return dict(
@@ -487,7 +584,7 @@ def ask(jid: str, body: Query, user=Depends(owner)):
             + (" or " if " or " in question.lower() else " and ").join(skills)
         )
         if skills
-        else "Ordered by resume similarity to your question"
+        else "Ranked by semantic similarity" if body.semantic else "Ranked by match" if body.match_only else "Ranked by combined score with simulated interest"
     )
     return dict(
         count=len(rows),
