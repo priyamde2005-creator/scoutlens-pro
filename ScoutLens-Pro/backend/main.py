@@ -58,8 +58,9 @@ async def lifespan(app):
             if stmt.strip():
                 sql(con, stmt if PG else stmt.replace("vector(384)", "text"))
         sql(con, "CREATE INDEX IF NOT EXISTS jobs_by_recruiter ON jobs(owner, created DESC)")
+        sql(con, "CREATE TABLE IF NOT EXISTS interviews(candidate_id TEXT PRIMARY KEY REFERENCES candidates(id) ON DELETE CASCADE, payload TEXT NOT NULL, version INTEGER NOT NULL)")
         if PG:
-            for table in ("recruiters", "sessions", "jobs", "candidates", "usage_log"):
+            for table in ("recruiters", "sessions", "jobs", "candidates", "usage_log", "interviews"):
                 sql(con, "ALTER TABLE " + table + " ENABLE ROW LEVEL SECURITY")
                 sql(con, "REVOKE ALL ON TABLE " + table + " FROM PUBLIC")
     yield
@@ -69,7 +70,7 @@ app = FastAPI(title="ScoutLens Pro", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=env("FRONTEND_ORIGIN", "http://localhost:5173").split(","),
-    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Content-Type", "Authorization"],
 )
 
@@ -665,33 +666,210 @@ class Consent(BaseModel):
     approved: bool = False
 
 
-@app.get("/api/jobs/{jid}/people/{cid}/questions")
-def interview_guide(jid: str, cid: str, user=Depends(owner)):
-    """Use the bundled encoder to select relevant skills for structured prompts."""
-    with db() as con:
-        job = jobrow(con, user, jid)
-        candidate = profile(con, user, jid, cid)
+def question_set(job, candidate):
     text = clean(candidate["resume"], candidate["name"])
     required = json.loads(job["skills"]) or detect(job["jd"])
     matches = assess(text, required, 0)
-    skills = list(dict.fromkeys(required + detect(text)))[:40]
-    if not skills:
-        skills = [job["title"]]
+    skills = list(dict.fromkeys(required + detect(text)))[:40] or [job["title"]]
     vectors = embed([job["jd"][:2000], text[:2000]] + skills)
     ranks = vectors[2:] @ (0.65 * vectors[0] + 0.35 * vectors[1])
     ranked = [skills[i] for i in np.argsort(-ranks)]
-    primary = next((s for s in ranked if s in matches["yes"]), ranked[0])
-    gap = next((s for s in ranked if s in matches["no"]), None)
-    secondary = next((s for s in ranked if s != primary), None)
-    return {"questions": [
-        f"How would you use {primary} in the {job['title']} role? Walk me through a concrete example.",
-        f"What could go wrong with that approach to {primary}, and how would you detect it?",
-        (f"How would you test your assumptions when working with {gap} for the first time on this team?"
-         if gap else "Which alternative did you consider, and what made you rule it out?"),
-        (f"How would you decide when to use {secondary} alongside {primary}?"
-         if secondary else "How would you explain the most difficult trade-off to a colleague outside your team?"),
-        f"Which outcome would you measure in your first month as {job['title']}, and what baseline would you use?",
-    ]}
+    found = [s for s in ranked if s in matches["yes"]]
+    gaps = [s for s in ranked if s in matches["no"]]
+    primary = (found or ranked)[0]
+    second = next((s for s in ranked if s != primary), primary)
+    target = (gaps or [second])[0]
+    title = job["title"]
+    rows = [
+        ("Projects", "Introductory", f"Which project best prepares you for the {title} role? What did you personally deliver?", "A specific deliverable, the candidate’s role and a result.", "Which part was your own decision?"),
+        ("Projects", "Intermediate", f"Walk through a project involving {primary}, or the closest equivalent you’ve used.", "Inputs, constraints, design choices and a concrete example.", "What would you change with twice the workload?"),
+        ("Projects", "Intermediate", "How did you establish whether that project succeeded?", "Baseline, measurement period and limitations.", "Which competing explanation did you rule out?"),
+        ("Technical", "Introductory", f"How would you explain the purpose of {primary} to a new teammate?", "A correct mental model, a use case and a limitation.", "When would it be the wrong tool?"),
+        ("Technical", "Intermediate", f"How would you test work built with {primary} before release?", "A representative test, edge cases and criteria for passing.", "Which failure could still slip through?"),
+        ("Technical", "Advanced", f"What can go wrong with {second} in production, and how would you detect it?", "A plausible failure mode, a signal and a recovery plan.", "How would you reduce false alarms?"),
+        ("Technical", "Advanced", f"Compare {primary} with another approach for this role. How would you choose?", "An alternative and a decision tied to constraints.", "What would reverse your choice?"),
+        ("Problem solving", "Intermediate", "A result changes after a release. How would you narrow down the cause?", "Reproduction, recent changes, isolation and rollback criteria.", "What would you check first with limited logs?"),
+        ("Problem solving", "Advanced", f"As a {title}, how would you handle a deadline that leaves one major risk unresolved?", "Prioritization, a scoped fallback and explicit risk communication.", "What would make you delay the release?"),
+        ("Behavioural", "Intermediate", "Tell me about a technical disagreement and how the team resolved it.", "A concrete disagreement, listening and a shared decision.", "What did you learn from the other person?"),
+        ("Behavioural", "Introductory", "Describe a time feedback changed how you worked.", "Specific feedback, a change and what happened next.", "How did you check whether the change helped?"),
+        ("Skills to verify", "Intermediate", f"What exposure have you had to {target}? A related skill or a learning plan is fine.", "Distinguish hands-on experience from transferable knowledge.", "What small task would demonstrate readiness?"),
+        ("Skills to verify", "Advanced", f"How would you validate a first assignment involving {gaps[1] if len(gaps)>1 else target}?", "A bounded task, validation steps, support needs and success criteria.", "Where would you ask for a review?"),
+    ]
+    return [dict(category=k, difficulty=d, question=q, expected=e, probe=p) for k,d,q,e,p in rows]
+
+
+@app.get("/api/jobs/{jid}/people/{cid}/questions")
+def interview_guide(jid: str, cid: str, user=Depends(owner)):
+    with db() as con:
+        job, c = jobrow(con,user,jid), profile(con,user,jid,cid)
+    guide = question_set(job,c)
+    return {"questions":[x["question"] for x in guide], "guide":guide}
+
+
+class Probe(BaseModel):
+    answer: str = Field(min_length=1,max_length=4000)
+    question: str = Field(max_length=600)
+
+
+@app.post("/api/jobs/{jid}/people/{cid}/follow-up")
+def follow_up(jid:str, cid:str, body:Probe, user=Depends(owner)):
+    with db() as con:
+        profile(con,user,jid,cid)
+    if not body.answer.strip():
+        fail("Enter an answer first")
+    skills = detect(body.answer)
+    topic = skills[0] if skills else "that approach"
+    probes = [
+        ("improved accuracy precision metrics performance percentages experiments benchmarks", "What was the baseline, and how did you isolate the effect of your change?"),
+        ("trained machine learning model data augmentation hyperparameter tuning", "Which training change helped most, and how did you check for overfitting?"),
+        ("SQL queries database index slow latency", "How did the query plan change, and what happened to write performance?"),
+        ("failure bug incident outage debugging", "Which observation ruled out your first explanation, and how did you verify the fix?"),
+        ("communicating disagreement stakeholders teamwork collaboration", "What did the other person want, and what did you change after hearing them?"),
+        ("deployment release CI pipeline production", "What did you monitor after rollout, and what would have triggered a rollback?"),
+        ("test coverage automated unit testing validation", "Which edge case was hardest to reproduce, and what assertion caught it?"),
+        ("security authentication authorization login permissions", "How did you verify users could access only their own records?"),
+        ("tradeoffs decisions alternative tools implementation project", f"Which alternative to {topic} did you consider, and what constraint settled the decision?"),
+    ]
+    vectors=embed([body.answer[:1800],body.question]+[k for k,_ in probes])
+    scores=vectors[2:] @ (.88*vectors[0]+.12*vectors[1])
+    best=int(np.argmax(scores))
+    return {"question":probes[best][1] if scores[best]>.22 else f"Can you walk through one concrete example of {topic} and explain your own contribution?"}
+
+
+class InterviewRecord(BaseModel):
+    version: int = Field(ge=0)
+    index: int = Field(ge=0,le=12)
+    elapsed: int = Field(ge=0,le=31536000)
+    answers: list[str] = Field(min_length=13,max_length=13)
+    probes: list[str] = Field(min_length=13,max_length=13)
+    ratings: list[int] = Field(min_length=5,max_length=5)
+    notes: str = Field(max_length=3000)
+    link: str = Field(max_length=500)
+    meeting: str = Field(max_length=50)
+    decision: str = Field(max_length=40)
+    complete: bool
+
+
+RUBRIC = ["Technical knowledge","Problem solving","Project understanding","Communication","Role-specific knowledge"]
+SESSION_PATH = "/api/jobs/{jid}/people/{cid}/interview"
+
+
+def read_session(con,c):
+    row=sql(con,"SELECT payload,version FROM interviews WHERE candidate_id=?",(c["id"],)).fetchone()
+    if row:
+        data=json.loads(row["payload"])
+        data["version"]=row["version"]
+    else:
+        data=dict(version=0,index=0,elapsed=0,answers=[""]*13,probes=[""]*13,ratings=[0]*5,link="",decision="Pending",complete=False)
+    data.update(notes=c["notes"] or "",meeting=c["meeting"] or "")
+    return data
+
+
+@app.get(SESSION_PATH)
+def get_interview(jid:str,cid:str,user=Depends(owner)):
+    with db() as con:
+        job, c=jobrow(con,user,jid),profile(con,user,jid,cid)
+        data=read_session(con,c)
+    if "guide" not in data:
+        data["guide"]=question_set(job,c)
+    return data
+
+
+@app.put(SESSION_PATH)
+def save_interview(jid:str,cid:str,body:InterviewRecord,user=Depends(owner)):
+    if any(len(x)>4000 for x in body.answers) or any(len(x)>600 for x in body.probes):
+        fail("Answer or follow-up is too long")
+    if any(x<0 or x>5 for x in body.ratings) or body.decision not in ("Pending","Next round","Hold","Offer","Do not proceed"):
+        fail("Invalid feedback")
+    if body.link and not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?:/[^\s]*)?",body.link):
+        fail("Use an HTTPS meeting link")
+    if body.meeting:
+        try:
+            if not datetime.fromisoformat(body.meeting.replace("Z","+00:00")).tzinfo:
+                fail("Timezone required")
+        except ValueError:
+            fail("Invalid interview date")
+    with db() as con:
+        job,c=jobrow(con,user,jid),profile(con,user,jid,cid)
+        old=read_session(con,c)
+        data=body.model_dump()
+        data["guide"]=old.get("guide") or question_set(job,c)
+        payload=json.dumps(data)
+        if body.version:
+            changed=sql(con,"UPDATE interviews SET payload=?,version=version+1 WHERE candidate_id=? AND version=?",(payload,cid,body.version))
+        else:
+            changed=sql(con,"INSERT INTO interviews(candidate_id,payload,version) VALUES (?,?,1) ON CONFLICT DO NOTHING",(cid,payload))
+        if changed.rowcount!=1:
+            fail("Another tab saved changes. Reopen the interview before editing.",409)
+        stage="Interview" if body.meeting and c["stage"] in ("Applied","Screening") else c["stage"]
+        sql(con,"UPDATE candidates SET notes=?,meeting=?,stage=? WHERE id=?",(body.notes,body.meeting,stage,cid))
+    return {"version":body.version+1}
+
+
+def interview_highlights(job,data):
+    lines=[(i+1,a.strip()[:350]) for i,a in enumerate(data["answers"]) if a.strip()]
+    if not lines:
+        return []
+    vectors=embed([job["jd"][:2000]]+[s for _,s in lines])
+    return [dict(number=lines[i][0],excerpt=lines[i][1])
+            for i in np.argsort(-(vectors[1:] @ vectors[0]))[:3]]
+
+
+@app.get(SESSION_PATH+"/summary")
+def interview_summary(jid:str,cid:str,user=Depends(owner)):
+    with db() as con:
+        job=jobrow(con,user,jid)
+        data=read_session(con,profile(con,user,jid,cid))
+    return {"highlights":interview_highlights(job,data)}
+
+
+@app.get(SESSION_PATH+"/report")
+def interview_report(jid:str,cid:str,user=Depends(owner)):
+    from html import escape
+    import base64, io, pymupdf
+    with db() as con:
+        job,c=jobrow(con,user,jid),profile(con,user,jid,cid)
+        data=read_session(con,c)
+    if not data["version"]:
+        fail("Save the interview before downloading")
+    def safe(value):
+        return escape(str(value)).replace("\n","<br/>")
+    text=clean(c["resume"],c["name"])
+    skills=json.loads(job["skills"])
+    a=assess(text,skills,np.dot(vector(job["title"]+"\n"+job["jd"]),vector(text)))
+    match,parts,_=qualification_score(job["jd"],text,DEMO[c["demo"]] if c["demo"]>=0 else {},skills,a)
+    answered=sum(bool(v.strip()) for v in data["answers"])
+    html=f"""<small>SCOUTLENS PRO &nbsp; / &nbsp; PRIVATE INTERVIEW REPORT</small>
+    <h1>{safe(c['name'])}</h1><h2>{safe(job['title'])}</h2>
+    <p>{safe(data['meeting'] or 'Unscheduled')} &nbsp; | &nbsp; {data['elapsed']//60} min &nbsp; | &nbsp; {answered}/13 answered</p>
+    <h2>Recruiter feedback</h2><p>Decision &mdash; {safe(data['decision'])}</p>"""
+    html+="<p>"+" &nbsp; / &nbsp; ".join(f"{k} &nbsp; {v or 'Unrated'}" for k,v in zip(RUBRIC,data["ratings"]))+"</p>"
+    html+="<p>"+safe(data["notes"] or "No private notes recorded.")+"</p>"
+    if answered:
+        html+="<h2>Answer highlights</h2>"
+        for item in interview_highlights(job,data):
+            html+=f"<p>Q{item['number']} &mdash; {safe(item['excerpt'])}</p>"
+    html+=f"<h2>Current job match &nbsp; {match}/100</h2><p>"+ " &nbsp; / &nbsp; ".join(f"{safe(k)} {v if v is not None else 'N/A'}" for k,v in parts.items())+"</p>"
+    html+="<p>Skills to verify &mdash; "+safe(", ".join(a["no"]) or "None flagged")+"</p><h2>Question log</h2>"
+    for i,q in enumerate(data["guide"]):
+        html+=f"<h3>{i+1}. {safe(q['question'])}</h3><p>{safe(data['answers'][i].strip() or 'Unanswered')}</p>"
+        if data["probes"][i]:
+            html+="<p>Follow-up &mdash; "+safe(data["probes"][i])+"</p>"
+    story=pymupdf.Story(html=html,user_css="body{font:10pt sans-serif;color:#203441}h1,h2,small{color:#12645d}h3{font-size:11pt}p{line-height:1.35}")
+    buf=io.BytesIO()
+    writer=pymupdf.DocumentWriter(buf)
+    page=pymupdf.paper_rect("a4")
+    for _ in range(80):
+        device=writer.begin_page(page)
+        more,_=story.place(page+(38,38,-38,-38))
+        story.draw(device)
+        writer.end_page()
+        if not more:
+            break
+    writer.close()
+    if more:
+        fail("Report too long to render")
+    return {"pdf":base64.b64encode(buf.getvalue()).decode()}
 
 
 @app.post("/api/jobs/{jid}/people/{cid}/insights")
