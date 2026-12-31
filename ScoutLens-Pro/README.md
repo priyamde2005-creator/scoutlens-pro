@@ -1,52 +1,90 @@
-# ScoutLens Pro
+# ScoutLens Pro (Catalyst 2.0) — Setup Guide
 
-This standalone recruiter workspace runs on your own computer. The two earlier sites remain separate. There is no ChatGPT sign-in.
+[Project overview and architecture](../README.md) · [Live app](https://scoutlens-pro-preview.onrender.com/) · [Sample resumes](./examples/)
 
-## Start on Windows
+## Local Setup
 
-1. Install 64-bit Python 3.12 with the Python launcher. Extract the whole ZIP to a writable folder.
-2. Double-click **start.bat**. The first launch installs Python packages over the internet. The frontend and MiniLM model are included. Leave the terminal open.
-3. Go to http://127.0.0.1:8000 if your browser does not open automatically. Choose **New to ScoutLens? Create an account**. Use an email address and a new password of at least 10 characters. Local accounts do not require email verification.
-4. Select **Data Analyst** to populate a job with 20 synthetic candidates. Open a name, then **Conversation**. You will see a recruiter message, a simulated reply and a follow-up. They are drafts. No candidate is contacted.
-5. Press Ctrl+C in the terminal to stop the server. Run the launcher again and sign in with the same account. Your jobs and profiles stay in backend/scoutlens.db. Local mode has no password reset email.
+Install Python 3.12 and Node.js 24 with npm. Local accounts use SQLite. No cloud account or API key is required for the demo.
 
-## Other systems
+### 1. Clone the repository
 
-Use Python 3.12. From the extracted folder run the following commands.
+```bash
+git clone https://github.com/priyamde2005-creator/scoutlens-pro.git
+cd scoutlens-pro/ScoutLens-Pro
+```
 
-    python3.12 -m venv .venv
-    source .venv/bin/activate
-    python -m pip install -r requirements.txt
-    python launch.py
+### 2. Build the frontend
+
+```bash
+cd frontend
+npm ci
+npm run build
+cd ..
+```
+
+### 3. Start the app
+
+**Windows** — Double-click `start.bat` inside `ScoutLens-Pro`. The launcher creates a virtual environment and installs Python dependencies on first use.
+
+**macOS or Linux**
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python launch.py
+```
+
+Open [the local app](http://127.0.0.1:8000) and create a local account. The first scan may download the English OCR language pack. Use an email address and a password of at least 10 characters. Local accounts are separate from hosted accounts. Stop the server with Ctrl+C. Jobs and profiles persist in `backend/scoutlens.db` by default.
 
 ## Demo walkthrough
 
 - **New job** lets you choose one of six templates, edit the text or enter your own description. Add comma-separated skills or leave the field blank for dictionary detection. Uncheck the sample option for an empty pool.
-- **Upload resumes** accepts text-based PDF, DOCX, TXT and CSV. Try all three files in examples together on an empty job. CSV headers are name, skills or resume, and optionally role and email. Use at most 100 profiles per job, 5 MB per file, 25 PDF pages and 60,000 characters per profile. Run OCR separately on scans. Repeated normalized text is skipped. Samples use a separate demo flag. **Remove from job** deletes the entry, notes and scheduled meeting.
+- **Upload resumes** accepts PDF, JPG, PNG, DOCX, TXT and CSV. Try all three files in examples together on an empty job. CSV headers are name, skills or resume, and optionally role and email. Use at most 100 profiles per job, 5 MB per file, 25 PDF pages and 60,000 characters per profile. English OCR runs automatically on images and low-text scanned PDF pages, up to five scanned pages per resume. Use clear, upright scans under 20 megapixels and check extracted text before reviewing matches. PyMuPDF runs Tesseract on the server. Set TESSDATA_PREFIX to a directory with eng.traineddata for offline use. Otherwise the first scan downloads a checksum-verified English language pack from tesseract-ocr/tessdata_fast. No resume is sent to the language pack host. Repeated normalized text is skipped. Samples use a separate demo flag. **Remove from job** deletes the entry, notes and scheduled meeting.
 - **Ask ScoutLens** can answer “Top 3 with Python and SQL”, “Upcoming interviews” or “How many are shortlisted?”. It recognizes a limited set of English filters and ranks with local embeddings. The main search reranks the full pool. Click Clear to return to job ranking.
 - Click the bookmark icon and choose **Compare**. Blind review replaces names with IDs and hides notes, raw text, contact fields and outreach. It is a viewing mode. The original data remains stored.
 - Use **Interview** to review three questions, schedule a 30-minute slot in local time and save notes. Download the calendar file to import the meeting manually. It does not check conflicts or send invitations. Use **Conversation** to review or save an editable draft. SMTP sending requires confirmation and a matching resume address. Without SMTP, approval opens the default mail client. No email is sent on your behalf during setup.
 - **Reports** shows pipeline counts, saved profiles in the first five, ranking latency, and Groq usage. Export CSV applies to the current view.
 
-## How matching works
+## Scoring and simulation
 
-PyMuPDF and python-docx extract text. MiniLM produces 384-dimensional vectors locally from up to 16 chunks of 135 words, with a maximum of 256 tokens per chunk. The score uses 65% exact skill coverage and 35% cosine similarity, clipped to 0–100. You can choose meaning only. When no skills are identified the score uses similarity alone. The weights are a design choice. Evidence quotes come from the parsed text with basic redaction. Mentions may be negative or out of context. The model does not verify experience, credentials or interest. Review the full document before making decisions.
+Open **Match** to inspect the evidence and **Conversation** to review three questions and three fictional replies. Each round covers one topic. No email is sent by the simulation. The email draft is separate and replies are handled in your inbox.
 
-Groq is optional. When configured, open **Match** and approve a review. The app sends the job description and a limited excerpt with basic contact redaction to Groq. Identifying details may remain. It requests a summary, skill list, three questions and three fictional messages. Invalid responses leave local results available. The generated review is transient. Simulated interest never affects a score.
+- **Match** combines skills (45%), semantic alignment (30%), experience (15%) and education (10%). Weights are redistributed when a factor cannot be evaluated.
+- **Simulated interest** combines role interest (40%), compensation and location (30%), and availability and interview willingness (30%).
+- **Combined** uses 60% Match and 40% simulated interest. Use **Match only** for real resume review. Confirm preferences and availability directly.
 
-## Optional hosted setup
+See the [worked example](../README.md#sample-output) for the full calculation. The bundled ONNX model handles matching and the scripted simulation. Optional Groq analysis sends a job description and partially redacted resume text after approval. It returns a summary, skills, three interview questions and an alternative six-message draft. Identifying details may remain. This draft is unscored.
 
-No service was deployed. No credentials are bundled. Local records do not transfer automatically to cloud storage.
+## Hosted setup
 
-1. Create a separate Supabase project with email/password sign-in. Enable the vector extension. Use the PostgreSQL connection URL with TLS, a server-only database role that owns the app tables, the Supabase project URL and the publishable browser key. Use a dedicated database. The API creates its tables, enables row-level security and accesses them through the database owner. Never put a database password or service-role key in the frontend.
-2. For local configuration copy .env.example to .env and set DATABASE_URL, SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY. PostgreSQL uses pgvector cosine distance. Supabase access tokens are checked by the backend. Set the sign-in confirmation redirect to your frontend origin in Supabase. Use the local account option only on a trusted loopback server.
-3. For Render use render.yaml from a new repository, configure the above values and set FRONTEND_ORIGIN to your exact Vercel HTTPS origin without a trailing slash. The Render build needs Python 3.12 and enough RAM for ONNX inference. Render startup rejects missing cloud auth or database configuration.
-4. For Vercel choose frontend as the root and set VITE_API_URL to the HTTPS Render origin without a trailing slash. Build with npm ci and npm run build. Node 24 was used for testing. The backend can also serve the included frontend bundle from the same origin.
-5. Optional server variables include GROQ_API_KEY, GROQ_MODEL and current per-million token rates in USD, plus SMTP_HOST, SMTP_PORT for STARTTLS, SMTP_USER, SMTP_PASSWORD and SMTP_FROM. Configure them privately. The default mail port is 587. Leave SMTP disabled for demos.
-6. Before public use, restrict recruiter signup, configure rate limits and upload limits at the host, set a data retention policy, review model consent and test email delivery in a sandbox. This project is a prototype. Avoid real candidate data until you have permission and suitable safeguards.
+The live version runs on Render with Supabase Auth and PostgreSQL. To host a separate copy, start with a dedicated database. Local records do not transfer automatically.
+
+1. Enable pgvector and configure Supabase Auth. Set the Site URL and allowed redirects to the deployed frontend, including the sign-in return URL. Configure the Google provider if you want Google sign-in.
+2. Set `DATABASE_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` on the server. Use a PostgreSQL connection with TLS and a role that can create and own the application tables. Keep database credentials out of frontend code and Git. The API checks access tokens and job ownership.
+3. For a single Render service use `ScoutLens-Pro` as the root directory. Build both the frontend and the Python environment. FastAPI serves the compiled files from `frontend/dist`.
+
+```bash
+python -m pip install -r requirements.txt && (cd frontend && npm ci && npm run build)
+```
+
+Start the service with the following command and use `/api/config` for the health check.
+
+```bash
+python -m uvicorn backend.main:app --host 0.0.0.0 --port "$PORT"
+```
+
+If you deploy the frontend separately, set `VITE_API_URL` to the API origin before building the frontend and `FRONTEND_ORIGIN` to the frontend origin on the API server. Omit trailing slashes.
+
+### Optional services
+
+- Groq uses `GROQ_API_KEY` and optionally `GROQ_MODEL`. The default model is `llama-3.3-70b-versatile`.
+- Approved recruiter email uses `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USER`, `SMTP_PASSWORD` and `SMTP_FROM`. Supabase authentication emails are configured separately.
+
+Use synthetic data for testing. Before processing real resumes, review access controls, retention, consent, provider settings and upload limits.
 
 ## Development and checks
 
-Run python -m unittest tests.test_api from the project root. The test uses a separate temporary SQLite database, a real local MiniLM model and mocked Groq responses. For frontend work run npm ci in frontend, then npm run build. Run bash tests/ui.sh from the root in a Bash environment with the virtual environment active and port 8197 free. This UI check uses jsdom with a temporary FastAPI service. It does not test hosted providers.
+Run python -m unittest tests.test_api from the ScoutLens-Pro directory. The test uses a separate temporary SQLite database, a real local MiniLM model and mocked Groq responses. For frontend work run npm ci in frontend, then npm run build. Run bash tests/ui.sh from ScoutLens-Pro in a Bash environment with the virtual environment active and port 8197 free. This UI check uses jsdom with a temporary FastAPI service. It does not test hosted providers.
 
 The candidate examples derive from the supplied Catalyst project. See backend/model/NOTICE for model provenance. Review dependency licenses including PyMuPDF before redistribution.
