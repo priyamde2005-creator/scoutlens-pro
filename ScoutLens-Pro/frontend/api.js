@@ -182,7 +182,7 @@ export function calendar(c, title) {
     [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//ScoutLens//Recruiting//EN",
+      "PRODID:-//Catalyst//Recruiting//EN",
       "BEGIN:VEVENT",
       "UID:" + c.id + "@scoutlens",
       "DTSTAMP:" + stamp(new Date()),
