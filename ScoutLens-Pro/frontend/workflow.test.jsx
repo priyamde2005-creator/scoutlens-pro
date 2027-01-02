@@ -47,7 +47,7 @@ test("recruiter onboarding, job, shortlist, comparison, blind mode and three con
   await click("Exit demo");
   expect(guard).not.toHaveBeenCalled();
   global.fetch=request;
-  await click(/New to ScoutLens/);
+  await click(/New to Catalyst/);
   fireEvent.change(screen.getByLabelText("Work email"), {
     target: { value: "test" + Date.now() + "@example.org" },
   });
