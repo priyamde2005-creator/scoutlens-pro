@@ -82,7 +82,7 @@ const brand = (
     </svg>
     <span style={{ lineHeight: 1.1 }}>
       Catalyst
-      <span style={{ display: "block", marginTop: 3, fontSize: 11, fontWeight: 600, letterSpacing: "0.12em", opacity: 0.85 }}>2.0</span>
+      <span style={{ display: "block", marginTop: 3, fontSize: "clamp(11px,0.36em,15px)", fontWeight: 600, letterSpacing: "0.12em", opacity: 0.85 }}>2.0</span>
     </span>
   </div>
 );
@@ -721,7 +721,7 @@ function Shell() {
     <div className={light ? "app light" : "app"}>
       <style>{`.sl-home{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);min-height:100svh;background:var(--paper)}
 .welcome{background:radial-gradient(ellipse at 95% 90%,#194e49,transparent 68%),#102627;color:#faf9ee;padding:clamp(28px,4.5vw,80px) 8%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:clamp(22px,4vh,58px)}
-.welcome .brand{font-size:24px;color:white}.welcome .brand svg{color:#8de1ca}.welcome small{color:#99d6c8;letter-spacing:.12em}
+.welcome .brand{font-size:clamp(36px,3vw,48px);font-weight:700;gap:12px;color:white}.welcome .brand svg{color:#8de1ca;width:1.28em;height:1.28em;flex:none}.welcome small{color:#99d6c8;letter-spacing:.12em}
 .welcome h2{font:500 clamp(40px,4.45vw,80px)/1.05 Georgia,serif;letter-spacing:-.05em;margin:14px 0 18px;max-width:19ch;text-wrap:balance}
 .welcome em{color:#a4e3ce}.welcome p{color:#c5d8d5;max-width:47ch;font-size:16px;margin:0}
 .sl-features,.sl-features span{display:flex;align-items:center;gap:5px}.sl-features{flex-wrap:wrap;gap:8px 18px;font-size:13px;margin-top:18px;color:#e3f4ee}.sl-features svg{color:#8de1ca}
@@ -750,7 +750,7 @@ function Shell() {
 .sl-demo-list span span{display:block;color:var(--muted);font-size:12px}.sl-demo button[aria-pressed=true]{background:var(--wash);color:var(--teal)}
 .sl-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:15px 0}.sl-stats div{padding:12px;background:var(--soft);border-radius:9px}.sl-stats small{letter-spacing:0}.sl-stats h2{margin-top:5px}
 @media(max-width:1060px){.sl-row{grid-template-columns:auto 1fr auto auto}.sl-row .sl-stage{display:none}}
-@media(max-width:800px){.sl-home{display:block}.welcome{padding:24px 6%;gap:18px}.welcome h2{font-size:clamp(30px,6vw,42px);max-width:25ch;margin:4px 0}.welcome .sl-preview,.welcome small,.welcome p,.sl-features{display:none}.sl-home .auth{position:static;padding:26px 6%}.auth>.sl-theme{top:20px;color:white;border-color:#ffffff50}.auth>.sl-theme:hover{background:#ffffff10}.welcome .brand{font-size:19px}.sl-demo-grid{grid-template-columns:minmax(0,1fr)}.sl-demo-list{max-height:175px}.sl-demo-grid>section{padding:14px}.sl-stats div{padding:7px}.sl-stats small{font-size:10px}.sl-demo header{gap:16px}}
+@media(max-width:800px){.sl-home{display:block}.welcome{padding:24px 6%;gap:18px}.welcome h2{font-size:clamp(30px,6vw,42px);max-width:25ch;margin:4px 0}.welcome .sl-preview,.welcome small,.welcome p,.sl-features{display:none}.sl-home .auth{position:static;padding:26px 6%}.auth>.sl-theme{top:20px;color:white;border-color:#ffffff50}.auth>.sl-theme:hover{background:#ffffff10}.welcome .brand{font-size:clamp(25px,7.5vw,32px);gap:7px}.auth>.sl-theme{right:6%;padding:8px 10px}.sl-demo-grid{grid-template-columns:minmax(0,1fr)}.sl-demo-list{max-height:175px}.sl-demo-grid>section{padding:14px}.sl-stats div{padding:7px}.sl-stats small{font-size:10px}.sl-demo header{gap:16px}}
 `}</style>
       {guest !== null ? (
         <GuestDemo
