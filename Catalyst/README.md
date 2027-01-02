@@ -12,7 +12,7 @@ Install Python 3.12 and Node.js 24 with npm. Local accounts use SQLite. No cloud
 
 ```bash
 git clone https://github.com/priyamde2005-creator/catalyst.git
-cd catalyst/ScoutLens-Pro
+cd catalyst/Catalyst
 ```
 
 ### 2. Build the frontend
@@ -26,7 +26,7 @@ cd ..
 
 ### 3. Start the app
 
-**Windows** — Double-click `start.bat` inside `ScoutLens-Pro`. The launcher creates a virtual environment and installs Python dependencies on first use.
+**Windows** — Double-click `start.bat` inside `Catalyst`. The launcher creates a virtual environment and installs Python dependencies on first use.
 
 **macOS or Linux**
 
@@ -64,7 +64,7 @@ The live version runs on Render with Supabase Auth and PostgreSQL. To host a sep
 
 1. Enable pgvector and configure Supabase Auth. Set the Site URL and allowed redirects to the deployed frontend, including the sign-in return URL. Configure the Google provider if you want Google sign-in.
 2. Set `DATABASE_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` on the server. Use a PostgreSQL connection with TLS and a role that can create and own the application tables. Keep database credentials out of frontend code and Git. The API checks access tokens and job ownership.
-3. For a single Render service use `ScoutLens-Pro` as the root directory. Build both the frontend and the Python environment. FastAPI serves the compiled files from `frontend/dist`.
+3. For a single Render service use `Catalyst` as the root directory. Build both the frontend and the Python environment. FastAPI serves the compiled files from `frontend/dist`.
 
 ```bash
 python -m pip install -r requirements.txt && (cd frontend && npm ci && npm run build)
@@ -87,11 +87,11 @@ Use synthetic data for testing. Before processing real resumes, review access co
 
 ## Development and checks
 
-Run python -m unittest tests.test_api from the ScoutLens-Pro directory. The test uses a separate temporary SQLite database, a real local MiniLM model and mocked Groq responses. For frontend work run npm ci in frontend, then npm run build. Run bash tests/ui.sh from ScoutLens-Pro in a Bash environment with the virtual environment active and port 8197 free. This UI check uses jsdom with a temporary FastAPI service. It does not test hosted providers.
+Run python -m unittest tests.test_api from the Catalyst directory. The test uses a separate temporary SQLite database, a real local MiniLM model and mocked Groq responses. For frontend work run npm ci in frontend, then npm run build. Run bash tests/ui.sh from Catalyst in a Bash environment with the virtual environment active and port 8197 free. This UI check uses jsdom with a temporary FastAPI service. It does not test hosted providers.
 
 The candidate examples derive from the supplied Catalyst project. See backend/model/NOTICE for model provenance. Review dependency licenses including PyMuPDF before redistribution.
 
 
 ### Hosted frontend
 
-The [Catalyst site](https://catalyst-sabu.onrender.com/) builds from `ScoutLens-Pro/frontend` with `npm install && npm run build` and publishes `dist`. Set `VITE_API_URL` to `https://scoutlens-pro-preview.onrender.com` for this deployment. The API also serves the original website address. Both frontends use the same Supabase project. When changing domains, update the backend CORS allowlist and Supabase redirect URLs before sharing the new link.
+The [Catalyst site](https://catalyst-sabu.onrender.com/) builds from `Catalyst/frontend` with `npm install && npm run build` and publishes `dist`. Set `VITE_API_URL` to `https://scoutlens-pro-preview.onrender.com` for this deployment. The API also serves the original website address. Both frontends use the same Supabase project. When changing domains, update the backend CORS allowlist and Supabase redirect URLs before sharing the new link.

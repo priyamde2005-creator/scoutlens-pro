@@ -16,7 +16,7 @@ Explore 20 fictional Data Analyst candidates, compare a shortlist and practice i
 
 **Backend API** · [Explore the FastAPI endpoints](https://scoutlens-pro-preview.onrender.com/docs)
 
-**Sample Resumes** · [PDF, DOCX and CSV files](./ScoutLens-Pro/examples/)
+**Sample Resumes** · [PDF, DOCX and CSV files](./Catalyst/examples/)
 
 **Original Catalyst Video** · [Watch the hackathon demo](https://www.youtube.com/watch?v=FZ7_DsGO0-w) · Shows the earlier version.
 
@@ -185,7 +185,7 @@ Install Python 3.12 and Node.js 24 with npm. Local accounts use SQLite. No cloud
 
 ```bash
 git clone https://github.com/priyamde2005-creator/catalyst.git
-cd catalyst/ScoutLens-Pro
+cd catalyst/Catalyst
 ```
 
 ### 2. Build the frontend
@@ -199,7 +199,7 @@ cd ..
 
 ### 3. Start the app
 
-**Windows** — Double-click `start.bat` inside `ScoutLens-Pro`. The launcher creates a virtual environment and installs Python dependencies on first use.
+**Windows** — Double-click `start.bat` inside `Catalyst`. The launcher creates a virtual environment and installs Python dependencies on first use.
 
 **macOS or Linux**
 
@@ -210,31 +210,31 @@ python -m pip install -r requirements.txt
 python launch.py
 ```
 
-Open [the local app](http://127.0.0.1:8000) and create a local account. The first scan may download the English OCR language pack. See the [setup guide](./ScoutLens-Pro/README.md) for upload limits, hosted configuration and optional integrations.
+Open [the local app](http://127.0.0.1:8000) and create a local account. The first scan may download the English OCR language pack. See the [setup guide](./Catalyst/README.md) for upload limits, hosted configuration and optional integrations.
 
 ## Project Structure
 
 | Path | Responsibility |
 | --- | --- |
-| [backend/main.py](./ScoutLens-Pro/backend/main.py) | Authentication, job management, scoring, conversation simulation and outreach |
-| [backend/engine.py](./ScoutLens-Pro/backend/engine.py) | Document extraction, OCR, skills and embeddings |
-| [backend/candidates.json](./ScoutLens-Pro/backend/candidates.json) | 20 synthetic candidate profiles |
-| [backend/model](./ScoutLens-Pro/backend/model/) | Quantized MiniLM model, tokenizer and license |
-| [backend/schema.sql](./ScoutLens-Pro/backend/schema.sql) | Database tables |
-| [frontend](./ScoutLens-Pro/frontend/) | Recruiter workspace, job templates and API client |
-| [examples](./ScoutLens-Pro/examples/) | Sample inputs |
-| [tests](./ScoutLens-Pro/tests/) | API tests and UI test launcher |
+| [backend/main.py](./Catalyst/backend/main.py) | Authentication, job management, scoring, conversation simulation and outreach |
+| [backend/engine.py](./Catalyst/backend/engine.py) | Document extraction, OCR, skills and embeddings |
+| [backend/candidates.json](./Catalyst/backend/candidates.json) | 20 synthetic candidate profiles |
+| [backend/model](./Catalyst/backend/model/) | Quantized MiniLM model, tokenizer and license |
+| [backend/schema.sql](./Catalyst/backend/schema.sql) | Database tables |
+| [frontend](./Catalyst/frontend/) | Recruiter workspace, job templates and API client |
+| [examples](./Catalyst/examples/) | Sample inputs |
+| [tests](./Catalyst/tests/) | API tests and UI test launcher |
 
 ## Tests
 
-From `ScoutLens-Pro` with the virtual environment active, run the API tests and then the browser interface tests. The second command requires Bash and port 8197.
+From `Catalyst` with the virtual environment active, run the API tests and then the browser interface tests. The second command requires Bash and port 8197.
 
 ```bash
 python -m unittest discover -v
 bash tests/ui.sh
 ```
 
-The [API tests](./ScoutLens-Pro/tests/test_api.py) check account isolation, duplicate uploads, scoring and ranking. The [workflow test](./ScoutLens-Pro/frontend/workflow.test.jsx) checks six messages, shortlisting, comparison and blind review.
+The [API tests](./Catalyst/tests/test_api.py) check account isolation, duplicate uploads, scoring and ranking. The [workflow test](./Catalyst/frontend/workflow.test.jsx) checks six messages, shortlisting, comparison and blind review.
 
 ## Team
 
