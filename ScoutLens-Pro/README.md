@@ -1,6 +1,8 @@
-# ScoutLens Pro (Catalyst 2.0) — Setup Guide
+# Catalyst — Setup Guide
 
-[Project overview and architecture](../README.md) · [Live app](https://scoutlens-pro-preview.onrender.com/) · [Sample resumes](./examples/)
+**Version 2.0**
+
+[Project overview and architecture](../README.md) · [Live app](https://catalyst-sabu.onrender.com/) · [Sample resumes](./examples/)
 
 ## Local Setup
 
@@ -9,8 +11,8 @@ Install Python 3.12 and Node.js 24 with npm. Local accounts use SQLite. No cloud
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/priyamde2005-creator/scoutlens-pro.git
-cd scoutlens-pro/ScoutLens-Pro
+git clone https://github.com/priyamde2005-creator/catalyst.git
+cd catalyst/ScoutLens-Pro
 ```
 
 ### 2. Build the frontend
@@ -41,7 +43,7 @@ Open [the local app](http://127.0.0.1:8000) and create a local account. The firs
 
 - **New job** lets you choose one of six templates, edit the text or enter your own description. Add comma-separated skills or leave the field blank for dictionary detection. Uncheck the sample option for an empty pool.
 - **Upload resumes** accepts PDF, JPG, PNG, DOCX, TXT and CSV. Try all three files in examples together on an empty job. CSV headers are name, skills or resume, and optionally role and email. Use at most 100 profiles per job, 5 MB per file, 25 PDF pages and 60,000 characters per profile. English OCR runs automatically on images and low-text scanned PDF pages, up to five scanned pages per resume. Use clear, upright scans under 20 megapixels and check extracted text before reviewing matches. PyMuPDF runs Tesseract on the server. Set TESSDATA_PREFIX to a directory with eng.traineddata for offline use. Otherwise the first scan downloads a checksum-verified English language pack from tesseract-ocr/tessdata_fast. No resume is sent to the language pack host. Repeated normalized text is skipped. Samples use a separate demo flag. **Remove from job** deletes the entry, notes and scheduled meeting.
-- **Ask ScoutLens** can answer “Top 3 with Python and SQL”, “Upcoming interviews” or “How many are shortlisted?”. It recognizes a limited set of English filters and ranks with local embeddings. The main search reranks the full pool. Click Clear to return to job ranking.
+- **Ask Catalyst** can answer “Top 3 with Python and SQL”, “Upcoming interviews” or “How many are shortlisted?”. It recognizes a limited set of English filters and ranks with local embeddings. The main search reranks the full pool. Click Clear to return to job ranking.
 - Click the bookmark icon and choose **Compare**. Blind review replaces names with IDs and hides notes, raw text, contact fields and outreach. It is a viewing mode. The original data remains stored.
 - Use **Interview** to review three questions, schedule a 30-minute slot in local time and save notes. Download the calendar file to import the meeting manually. It does not check conflicts or send invitations. Use **Conversation** to review or save an editable draft. SMTP sending requires confirmation and a matching resume address. Without SMTP, approval opens the default mail client. No email is sent on your behalf during setup.
 - **Reports** shows pipeline counts, saved profiles in the first five, ranking latency, and Groq usage. Export CSV applies to the current view.
@@ -88,3 +90,8 @@ Use synthetic data for testing. Before processing real resumes, review access co
 Run python -m unittest tests.test_api from the ScoutLens-Pro directory. The test uses a separate temporary SQLite database, a real local MiniLM model and mocked Groq responses. For frontend work run npm ci in frontend, then npm run build. Run bash tests/ui.sh from ScoutLens-Pro in a Bash environment with the virtual environment active and port 8197 free. This UI check uses jsdom with a temporary FastAPI service. It does not test hosted providers.
 
 The candidate examples derive from the supplied Catalyst project. See backend/model/NOTICE for model provenance. Review dependency licenses including PyMuPDF before redistribution.
+
+
+### Hosted frontend
+
+The [Catalyst site](https://catalyst-sabu.onrender.com/) builds from `ScoutLens-Pro/frontend` with `npm install && npm run build` and publishes `dist`. Set `VITE_API_URL` to `https://scoutlens-pro-preview.onrender.com` for this deployment. The API also serves the original website address. Both frontends use the same Supabase project. When changing domains, update the backend CORS allowlist and Supabase redirect URLs before sharing the new link.
