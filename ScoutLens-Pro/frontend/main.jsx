@@ -80,7 +80,10 @@ const brand = (
       <circle cx="14" cy="14" r="10" />
       <path d="m21 21 7 7M9 15l4 3 6-8" />
     </svg>
-    ScoutLens Pro
+    <span style={{ lineHeight: 1.1 }}>
+      Catalyst
+      <span style={{ display: "block", marginTop: 3, fontSize: 11, fontWeight: 600, letterSpacing: "0.12em", opacity: 0.85 }}>2.0</span>
+    </span>
   </div>
 );
 function ThemeSwitch({ light, theme }) {
@@ -157,7 +160,7 @@ function Privacy({ close }) {
       </p>
       <h3>Recruiter workspace</h3>
       <p>
-        Hosted sign-in uses Supabase Auth. ScoutLens stores jobs, extracted
+        Hosted sign-in uses Supabase Auth. Catalyst stores jobs, extracted
         resume text, embeddings, interview responses and feedback in the project
         database. Only upload information you have permission to process.
       </p>
@@ -633,7 +636,7 @@ function Auth({ ready, config, light, theme, start }) {
                 onClick={() => switchTo(mode === "login" ? "signup" : "login")}
               >
                 {mode === "login"
-                  ? "New to ScoutLens Pro? Create an account"
+                  ? "New to Catalyst? Create an account"
                   : "Back to sign in"}
               </button>
             )}
@@ -669,7 +672,7 @@ function Auth({ ready, config, light, theme, start }) {
               </a>
             </span>
             <a
-              href="https://github.com/priyamde2005-creator/scoutlens-pro"
+              href="https://github.com/priyamde2005-creator/catalyst"
               target="_blank"
               rel="noreferrer"
             >
@@ -1180,11 +1183,11 @@ function Workspace({ config, exit, theme, light }) {
                 <button
                   onClick={() => {
                     answerWith(null);
-                    M("Ask ScoutLens");
+                    M("Ask Catalyst");
                   }}
                 >
                   <Search />
-                  Ask ScoutLens
+                  Ask Catalyst
                 </button>
                 {!blind && (
                   <button
@@ -1460,7 +1463,7 @@ function Workspace({ config, exit, theme, light }) {
                 submit={submit}
               />
             )}
-            {modal === "Ask ScoutLens" && (
+            {modal === "Ask Catalyst" && (
               <>
                 <form
                   onSubmit={(e) => {
@@ -1626,7 +1629,7 @@ function interviewStatus(c) {
 async function fetchPDF(action, c) {
   const { pdf } = await action("people/" + c.id + "/interview/report", "GET");
   download(
-    "ScoutLens-" + c.name.replace(/[^a-z0-9_-]/gi, "-") + "-interview.pdf",
+    "Catalyst-" + c.name.replace(/[^a-z0-9_-]/gi, "-") + "-interview.pdf",
     Uint8Array.from(atob(pdf), (v) => v.charCodeAt(0)),
     "application/pdf",
   );
@@ -1764,7 +1767,7 @@ function Reports({ people, result, search, ...workspace }) {
   function report() {
     const lines = [
       result.job.title,
-      "ScoutLens recruiter report · " + new Date().toLocaleDateString(),
+      "Catalyst recruiter report · " + new Date().toLocaleDateString(),
       people.length +
         " candidates · " +
         people.filter((c) => c.saved).length +
@@ -1800,7 +1803,7 @@ function Reports({ people, result, search, ...workspace }) {
         "",
       ]),
     ];
-    download("scoutlens-report.txt", lines.join("\n"));
+    download("catalyst-report.txt", lines.join("\n"));
   }
   return (
     <div className="reports">
