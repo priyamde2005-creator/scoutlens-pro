@@ -66,7 +66,7 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="ScoutLens Pro", lifespan=lifespan)
+app = FastAPI(title="Catalyst", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=env("FRONTEND_ORIGIN", "http://localhost:5173").split(","),
@@ -848,7 +848,7 @@ def interview_report(jid:str,cid:str,user=Depends(owner)):
     a=assess(text,skills,np.dot(vector(job["title"]+"\n"+job["jd"]),vector(text)))
     match,parts,_=qualification_score(job["jd"],text,DEMO[c["demo"]] if c["demo"]>=0 else {},skills,a)
     answered=sum(bool(v.strip()) for v in data["answers"])
-    html=f"""<small>SCOUTLENS PRO &nbsp; / &nbsp; PRIVATE INTERVIEW REPORT</small>
+    html=f"""<small>CATALYST &nbsp; / &nbsp; PRIVATE INTERVIEW REPORT</small>
     <h1>{safe(c['name'])}</h1><h2>{safe(job['title'])}</h2>
     <p>{safe(data['meeting'] or 'Unscheduled')} &nbsp; | &nbsp; {data['elapsed']//60} min &nbsp; | &nbsp; {answered}/13 answered</p>
     <p>{'Completed' if data['complete'] else 'In progress' if answered else 'No answers yet'}</p>
