@@ -1,16 +1,18 @@
-# ScoutLens Pro (Catalyst 2.0) — AI-Powered Talent Scouting & Recruitment Platform
+# Catalyst — AI-Powered Talent Scouting & Recruitment Platform
 
-> Built by [Priyam De](https://github.com/priyamde2005-creator). ScoutLens Pro grew out of [Catalyst](https://github.com/priyamde2005-creator/catalyst-talent-agent), a project for the Deccan AI Hackathon.
+**Version 2.0**
 
-ScoutLens Pro helps recruiters compare resumes against a job description, inspect the evidence behind each score and prepare for interviews. The original Catalyst demo used 20 fixed profiles. This version adds recruiter accounts, saved jobs, resume uploads, OCR and a three-round conversation simulator.
+> Built by [Priyam De](https://github.com/priyamde2005-creator). This release builds on [the original Catalyst](https://github.com/priyamde2005-creator/catalyst-talent-agent), a project for the Deccan AI Hackathon.
+
+Catalyst helps recruiters compare resumes against a job description, inspect the evidence behind each score and prepare for interviews. The original Catalyst demo used 20 fixed profiles. This version adds recruiter accounts, saved jobs, resume uploads, OCR and a three-round conversation simulator.
 
 ## Live Demo
 
-**[Try Live Demo — no registration required](https://scoutlens-pro-preview.onrender.com/?demo=1)**
+**[Try Live Demo — no registration required](https://catalyst-sabu.onrender.com/?demo=1)**
 
 Explore 20 fictional Data Analyst candidates, compare a shortlist and practice interview questions. The demo uses precomputed scores and keeps your notes and selections in this tab. Exiting or refreshing clears them.
 
-**Live App** · [Open ScoutLens Pro](https://scoutlens-pro-preview.onrender.com/)
+**Live App** · [Open Catalyst](https://catalyst-sabu.onrender.com/)
 
 **Backend API** · [Explore the FastAPI endpoints](https://scoutlens-pro-preview.onrender.com/docs)
 
@@ -182,8 +184,8 @@ Install Python 3.12 and Node.js 24 with npm. Local accounts use SQLite. No cloud
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/priyamde2005-creator/scoutlens-pro.git
-cd scoutlens-pro/ScoutLens-Pro
+git clone https://github.com/priyamde2005-creator/catalyst.git
+cd catalyst/ScoutLens-Pro
 ```
 
 ### 2. Build the frontend
@@ -236,4 +238,4 @@ The [API tests](./ScoutLens-Pro/tests/test_api.py) check account isolation, dupl
 
 ## Team
 
-Built by **[Priyam De](https://github.com/priyamde2005-creator)** · [Original Catalyst project](https://github.com/priyamde2005-creator/catalyst-talent-agent) · [Open ScoutLens Pro](https://scoutlens-pro-preview.onrender.com/)
+Built by **[Priyam De](https://github.com/priyamde2005-creator)** · [Original Catalyst project](https://github.com/priyamde2005-creator/catalyst-talent-agent) · [Open Catalyst](https://catalyst-sabu.onrender.com/)
